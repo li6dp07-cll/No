@@ -57,9 +57,7 @@ rOuter = Router()
 async def is_admin(message):
     if message.chat.type == "private":
         return True
-    member = await message.bot.get_chat_member(
-        message.chat.id, message.from_user.id
-    )
+    member = await message.bot.get_chat_member(message.chat.id, message.from_user.id)
     return member.status in ("administrator", "creator")
 
 

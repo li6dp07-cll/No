@@ -1,5 +1,5 @@
 import re
-from contextlib import contextmanager, suppress
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from shutil import rmtree
 
@@ -8,8 +8,8 @@ BLOCKED_URL = r"^https?://t\.me/\S+$"
 UPPER_SET = set("ATFGUJNMLБИА")
 
 
-@contextmanager
-def user_directory(user_id, job_id):
+@asynccontextmanager
+async def user_directory(user_id, job_id):
     user = DOWNLOAD / str(user_id)
     path = user / str(job_id)
     path.mkdir(parents=True, exist_ok=True)

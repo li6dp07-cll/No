@@ -3,7 +3,6 @@ from redis.asyncio import Redis
 from Reply import VNOTE
 
 NOTICE_IDS: str = ""
-
 db: Redis | None = None
 
 DEFAULTS = {

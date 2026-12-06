@@ -76,7 +76,7 @@ async def handle_download(message):
     wait = await message.reply(DL_START)
     job_id = f"{message.message_id}{randint(100, 999)}"
     try:
-        with user_directory(user_id, job_id) as folder:
+        async with user_directory(user_id, job_id) as folder:
             try:
                 path, uploader, title, video_id = await to_thread(
                     fetch_media, message.text, mode, folder
