@@ -1,145 +1,146 @@
+from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from Reply import (
-    ACTIVATE,
-    ANIM,
-    BACK,
-    DEACTIVATE,
-    DEFAULT,
-    DIM,
-    DOC,
-    DOWN,
-    ENG,
-    FLIP,
-    LANG,
-    LEFT,
-    MUTE,
-    OWNER_NAMES,
-    P16_9,
-    P9_16,
-    RIGHT,
-    RUS,
-    SIDE,
-    UP,
-    VIDEO,
-    VNOTE,
-    VOICE,
+    ACTIVATE_BUTTON,
+    ANIMATION_BUTTON,
+    BACK_BUTTON,
+    DEACTIVATE_BUTTON,
+    DEFAULT_BUTTON,
+    ENG_BUTTON,
+    LANG_BUTTON,
+    RUS_BUTTON,
+    VIDEO_NOTE_BUTTON,
+    VOICE_BUTTON,
 )
-
-BUTTONS = (VNOTE, VOICE, ANIM, DEFAULT, LANG)
-SUBMENU = (VNOTE, DEFAULT, ANIM)
-CALLS = BUTTONS + (
-    ACTIVATE,
-    DEACTIVATE,
-    DOC,
-    VIDEO,
-    BACK,
-    UP,
-    SIDE,
-    DOWN,
-    FLIP,
-    LEFT,
-    RIGHT,
-    ENG,
-    RUS,
-    DIM,
-    P16_9,
-    P9_16,
-    MUTE,
-)
-MOVE = (LEFT, FLIP, RIGHT)
-FMT = {VNOTE: ((UP, SIDE, DOWN), MOVE), ANIM: (MOVE, (SIDE,))}
-GROUPS = ((UP, DOWN), (LEFT, RIGHT))
-FMTS = {UP, SIDE, DOWN, FLIP, LEFT, RIGHT}
-LANG_BUTTONS = (ENG, RUS)
-OWNER_COLORS = ("success", "danger", "primary")
+from cAsh import ANIMATION, DEFAULT, TRANS_EN, TRANS_RU, VIDEO_NOTE, VOICE
 
 
-def switch_mode(active, previous, pressed):
-    if pressed != active:
-        return pressed, active
-    return previous or VOICE, None
+STYLE_ACTIVE = "primary"
+STYLE_INACTIVE = "danger"
+STYLE_BACK = "success"
+STYLE_LANG_ACTIVE = "success"
+
+ACTIVATE = "activate"
+DEACTIVATE = "deactivate"
+BACK = "back"
+ANIMATION_ACTIVATE = "animation_activate"
+ANIMATION_DEACTIVATE = "animation_deactivate"
+DEFAULT_ACTIVATE = "default_activate"
+DEFAULT_DEACTIVATE = "default_deactivate"
+LANG = "lang"
+LANG_ACTIVATE = "lang_activate"
+LANG_DEACTIVATE = "lang_deactivate"
+RUS = "rus"
+ENG = "eng"
 
 
-def build_owner_markup(state, links):
-    if not links:
-        return None
-    name = OWNER_NAMES[int(state["owner_name_idx"]) % len(OWNER_NAMES)]
-    color = OWNER_COLORS[int(state["owner_color_idx"]) % len(OWNER_COLORS)]
-    link_idx = int(state["owner_link_idx"]) % len(links)
-    url = f"tg://user?id={links[link_idx]}"
-    kb = InlineKeyboardBuilder()
-    kb.button(text=name, url=url, style=color)
-    return kb.as_markup()
+def _build_submenu(
+    text: str, callback_data: str, style: str
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=text,
+        callback_data=callback_data,
+        style=style,
+    )
+    builder.button(
+        text=BACK_BUTTON,
+        callback_data=BACK,
+        style=STYLE_BACK,
+    )
+    builder.adjust(1)
+    return builder.as_markup()
 
 
-def build_modes(active=VNOTE, lang="0"):
-    kb = InlineKeyboardBuilder()
-    for text in BUTTONS:
-        if text == LANG:
-            style = "success" if lang == "1" else "danger"
-        else:
-            style = "primary" if text == active else "danger"
-        kb.button(text=text, callback_data=text, style=style)
-    return kb.adjust(3, 2).as_markup()
+def build_mode_keyboard(
+    voice_active: bool,
+    video_note_active: bool,
+    animation_active: bool,
+    default_active: bool,
+    lang_active: bool,
+) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=VOICE_BUTTON,
+        callback_data=VOICE,
+        style=STYLE_ACTIVE if voice_active else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=VIDEO_NOTE_BUTTON,
+        callback_data=VIDEO_NOTE,
+        style=STYLE_ACTIVE if video_note_active else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=ANIMATION_BUTTON,
+        callback_data=ANIMATION,
+        style=STYLE_ACTIVE if animation_active else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=DEFAULT_BUTTON,
+        callback_data=DEFAULT,
+        style=STYLE_ACTIVE if default_active else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=LANG_BUTTON,
+        callback_data=LANG,
+        style=STYLE_LANG_ACTIVE if lang_active else STYLE_INACTIVE,
+    )
+    builder.adjust(1)
+    return builder.as_markup()
 
 
-def build_submenu(menu, state):
-    enabled = menu == state["active"]
-    video = state["video"] == "1" if menu == DEFAULT else None
-    on = get_formats(state, menu)
-    fmt = FMT.get(menu, ())
-    lang = state.get("lang", "en")
-    lang_on = state.get("lang_on", "0")
-    ratio = state.get("ratio", "")
-    if menu == LANG:
-        rows = [
-            [(DEACTIVATE, "primary") if lang_on == "1" else (ACTIVATE, "danger")],
-            [(ENG, "primary" if lang_on == "1" and lang == "en" else "danger")],
-            [(RUS, "primary" if lang_on == "1" and lang == "ru" else "danger")],
-            [(BACK, "success")],
-        ]
-    elif menu == DIM:
-        rows = [
-            [
-                (P16_9, "primary" if ratio == "16:9" else "danger"),
-                (P9_16, "primary" if ratio == "9:16" else "danger"),
-            ],
-            [
-                (UP, "primary" if UP in get_formats(state, ANIM) else "danger"),
-                (DOWN, "primary" if DOWN in get_formats(state, ANIM) else "danger"),
-            ],
-            [(BACK, "success")],
-        ]
-    else:
-        rows = [[(DEACTIVATE, "primary") if enabled else (ACTIVATE, "danger")]]
-        if video is not None:
-            rows.append([(VIDEO if video else DOC, "primary")])
-        if menu == VNOTE:
-            rows.append([(MUTE, "primary" if MUTE in on else "danger")])
-        rows += [[(t, "primary" if t in on else "danger") for t in row] for row in fmt]
-        if menu == ANIM:
-            rows.append([(DIM, "primary" if ratio else "success")])
-        rows.append([(BACK, "success")])
-    kb = InlineKeyboardBuilder()
-    for text, style in (b for row in rows for b in row):
-        kb.button(text=text, callback_data=f"{menu}:{text}", style=style)
-    return kb.adjust(*map(len, rows)).as_markup()
+def build_video_note_submenu(enabled: bool) -> InlineKeyboardMarkup:
+    return _build_submenu(
+        text=DEACTIVATE_BUTTON if enabled else ACTIVATE_BUTTON,
+        callback_data=DEACTIVATE if enabled else ACTIVATE,
+        style=STYLE_ACTIVE if enabled else STYLE_INACTIVE,
+    )
 
 
-def get_formats(state, menu):
-    raw = state.get(f"fmt:{menu}", "")
-    return {v for v in raw.split(",") if v}
+def build_animation_submenu(enabled: bool) -> InlineKeyboardMarkup:
+    return _build_submenu(
+        text=DEACTIVATE_BUTTON if enabled else ACTIVATE_BUTTON,
+        callback_data=(
+            ANIMATION_DEACTIVATE if enabled else ANIMATION_ACTIVATE
+        ),
+        style=STYLE_ACTIVE if enabled else STYLE_INACTIVE,
+    )
 
 
-def toggle_format(on, pressed):
-    if pressed in on:
-        return on - {pressed}
-    mates = next((g for g in GROUPS if pressed in g), ())
-    return (on - set(mates)) | {pressed}
+def build_default_submenu(enabled: bool) -> InlineKeyboardMarkup:
+    return _build_submenu(
+        text=DEACTIVATE_BUTTON if enabled else ACTIVATE_BUTTON,
+        callback_data=(
+            DEFAULT_DEACTIVATE if enabled else DEFAULT_ACTIVATE
+        ),
+        style=STYLE_ACTIVE if enabled else STYLE_INACTIVE,
+    )
 
 
-def build_keyboard(state, menu):
-    if not menu:
-        return build_modes(state["active"], state.get("lang_on", "0"))
-    return build_submenu(menu, state)
+def build_lang_submenu(enabled: bool, lang: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=DEACTIVATE_BUTTON if enabled else ACTIVATE_BUTTON,
+        callback_data=(
+            LANG_DEACTIVATE if enabled else LANG_ACTIVATE
+        ),
+        style=STYLE_ACTIVE if enabled else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=RUS_BUTTON,
+        callback_data=RUS,
+        style=STYLE_ACTIVE if lang == TRANS_RU else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=ENG_BUTTON,
+        callback_data=ENG,
+        style=STYLE_ACTIVE if lang == TRANS_EN else STYLE_INACTIVE,
+    )
+    builder.button(
+        text=BACK_BUTTON,
+        callback_data=BACK,
+        style=STYLE_BACK,
+    )
+    builder.adjust(1)
+    return builder.as_markup()

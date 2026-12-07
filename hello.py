@@ -1,42 +1,41 @@
-from asyncio import run
-from contextlib import suppress
-from os import environ
-from re import findall
-from shutil import rmtree
+import asyncio
+import os
 
 from aiogram import Bot, Dispatcher
-from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.storage.redis import RedisStorage
 
-boT_TokeN = environ["boT_TokeN"]
-REDIS_URL = environ["REDIS_URL"]
-boT_NoTice = "/".join(findall(r"\d+", environ.get("boT_NoTice", "")))
+from MesSA import router as message_router
+from Nookie import router as execution_router
+from Reply import STARTUP_NOTICE
 
 
-async def main():
-    from cAsh import init_db, set_notice_ids
-    from Nookie import rOuter
-    from Reply import BOT_UP
-    from TrANs import DOWNLOAD
+boT_TokeN = os.getenv("boT_TokeN")
+REDIS_URL = os.getenv("REDIS_URL")
+boT_NoTice = os.getenv("boT_NoTice")
 
-    db = init_db(REDIS_URL)
-    try:
-        set_notice_ids(boT_NoTice)
 
-        with suppress(OSError):
-            rmtree(DOWNLOAD, ignore_errors=True)
+async def notify_startup(bot: Bot) -> None:
+    if not boT_NoTice:
+        return
+    for raw_id in boT_NoTice.split("/"):
+        raw_id = raw_id.strip()
+        if not raw_id.isdigit():
+            continue
+        try:
+            await bot.send_message(int(raw_id), STARTUP_NOTICE)
+        except Exception:
+            continue
 
-        bot = Bot(boT_TokeN)
-        for chat_id in boT_NoTice.split("/"):
-            with suppress(TelegramAPIError):
-                await bot.send_message(int(chat_id), BOT_UP)
 
-        dp = Dispatcher(storage=RedisStorage(redis=db))
-        dp.include_router(rOuter)
-        await dp.start_polling(bot)
-    finally:
-        await db.aclose()
+async def main() -> None:
+    bot = Bot(token=boT_TokeN)
+    storage = RedisStorage.from_url(REDIS_URL)
+    dp = Dispatcher(storage=storage)
+    dp.include_router(message_router)
+    dp.include_router(execution_router)
+    await notify_startup(bot)
+    await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
-    run(main())
+    asyncio.run(main())

@@ -1,122 +1,213 @@
-import re
-from asyncio import to_thread
-from contextlib import suppress
-from random import randint
-from subprocess import CalledProcessError
+import os
 
-from aiogram.exceptions import TelegramAPIError
+from aiogram import Bot, F, Router
+from aiogram.fsm.context import FSMContext
 from aiogram.types import FSInputFile, Message
-from yt_dlp.utils import DownloadError
 
-from bToN import FMT, get_formats
-from cAsh import get_state, get_file_id, state_key, set_file_id
-from FFMpe import convert_to_anim, convert_to_note, convert_to_voice
 from Reply import (
-    ANIM,
-    DEFAULT,
-    DL_FAIL,
-    DL_START,
-    MUTE,
-    PROC_ERR,
-    SEND_ERR,
-    SEND_FAIL,
-    VIDEO,
-    VNOTE,
-    VOICE,
+    BOT_KEYWORD,
+    MEDIA_NAMES,
+    MODE_COMMAND,
+    MODE_PROMPT,
+    ROTATING_REPLIES,
+    TRIM_COMMANDS,
+    TRIM_INVALID,
+    TRIM_PROMPT,
 )
-from TrANs import BLOCKED_URL, adjust_case, cache_key, clean_name, user_directory
-from yTdLp import fetch_media
+from TrANs import (
+    cleanup_chat_dir_if_empty,
+    cleanup_process_dir,
+    cleanup_user_dir_if_empty,
+    get_process_dir,
+    translate_text,
+)
+from bToN import build_mode_keyboard
+from cAsh import (
+    ANIMATION,
+    DEFAULT,
+    VIDEO_NOTE,
+    VOICE,
+    get_lang,
+    get_mode,
+    get_next_reply_index,
+    get_trans_lang,
+    is_admin,
+)
+from ediT import (
+    TrimStates,
+    download_telegram_media,
+    parse_trim_range,
+    trim_media,
+)
 
-SENDERS = {
-    VOICE: Message.reply_voice,
-    VNOTE: Message.reply_video_note,
-    ANIM: Message.reply_animation,
-    DEFAULT: Message.reply_document,
-    VIDEO: Message.reply_video,
+
+router = Router()
+
+
+MEDIA_TYPES = dict(
+    zip(
+        ("voice", "audio", "video", "video_note", "animation", "document"),
+        MEDIA_NAMES,
+    )
+)
+
+MEDIA_ATTRS = {
+    "voice": "voice",
+    "audio": "audio",
+    "video": "video",
+    "video_note": "video_note",
+    "animation": "animation",
+    "document": "document",
 }
-SENDER_ATTR = {
-    VOICE: "voice",
-    VNOTE: "video_note",
-    ANIM: "animation",
-    DEFAULT: "document",
-    VIDEO: "video",
-}
-PROCESS = {VOICE: convert_to_voice, ANIM: convert_to_anim}
 
 
-def is_blocked(text):
-    return bool(re.match(BLOCKED_URL, text))
+def _detect_media(message: Message) -> tuple[str, str] | None:
+    for media_type, attr in MEDIA_ATTRS.items():
+        media = getattr(message, attr, None)
+        if media is not None:
+            return media_type, media.file_id
+    return None
 
 
-async def send_file(message, mode, path):
-    msg = await SENDERS[mode](message, FSInputFile(path))
-    return getattr(msg, SENDER_ATTR[mode]).file_id
+def _is_trimable(message: Message) -> bool:
+    if message.reply_to_message is None:
+        return False
+    return _detect_media(message.reply_to_message) is not None
 
 
-async def send_cached(message, mode, file_id):
-    await SENDERS[mode](message, file_id)
+async def _send_trimmed(message: Message, media_type: str, output: str) -> None:
+    file = FSInputFile(output)
+    if media_type == "voice":
+        await message.answer_voice(file)
+    elif media_type == "audio":
+        await message.answer_audio(file)
+    elif media_type == "video_note":
+        await message.answer_video_note(file)
+    elif media_type == "video":
+        await message.answer_video(file)
+    elif media_type == "animation":
+        await message.answer_animation(file)
+    else:
+        await message.answer_document(file)
 
 
-async def handle_download(message):
+@router.message(F.text.in_(MODE_COMMAND))
+async def handle_mode_command(message: Message, bot: Bot) -> None:
+    chat_id = message.chat.id
+    thread_id = message.message_thread_id
     user_id = message.from_user.id
-    state = await get_state(state_key(message, user_id))
-    mode = state["active"]
-    on = get_formats(state, mode) if mode in FMT else set()
-    ratio = state.get("ratio", "") if mode == ANIM else ""
-    mute = MUTE in get_formats(state, VNOTE) if mode == VNOTE else False
-    key = cache_key(message.text, mode, on, ratio, mute)
+    if chat_id < 0:
+        admin = await is_admin(bot, chat_id, user_id)
+        if not admin:
+            lang_enabled = await get_lang(chat_id, thread_id, user_id)
+            if lang_enabled:
+                target = await get_trans_lang(chat_id, thread_id, user_id)
+                translated = await translate_text(message.text, target)
+                if translated is not None:
+                    await message.reply(translated)
+            return
+    mode = await get_mode(chat_id, thread_id, user_id)
+    lang = await get_lang(chat_id, thread_id, user_id)
+    await message.answer(
+        MODE_PROMPT,
+        reply_markup=build_mode_keyboard(
+            voice_active=mode == VOICE,
+            video_note_active=mode == VIDEO_NOTE,
+            animation_active=mode == ANIMATION,
+            default_active=mode == DEFAULT,
+            lang_active=lang,
+        ),
+    )
 
-    cached = await get_file_id(key)
-    if cached:
-        try:
-            return await send_cached(message, mode, cached)
-        except TelegramAPIError:
-            pass
 
-    wait = await message.reply(DL_START)
-    job_id = f"{message.message_id}{randint(100, 999)}"
+@router.message(F.text.in_(TRIM_COMMANDS), _is_trimable)
+async def handle_trim_command(message: Message, state: FSMContext) -> None:
+    detected = _detect_media(message.reply_to_message)
+    media_type, file_id = detected
+    prompt = await message.reply(TRIM_PROMPT)
+    await state.set_state(TrimStates.waiting_range)
+    await state.update_data(
+        media_type=media_type,
+        file_id=file_id,
+        source_message_id=message.reply_to_message.message_id,
+        prompt_message_id=prompt.message_id,
+    )
+
+
+@router.message(TrimStates.waiting_range)
+async def handle_trim_range(
+    message: Message, state: FSMContext, bot: Bot
+) -> None:
+    data = await state.get_data()
+    media_type = data["media_type"]
+    file_id = data["file_id"]
+    source_message_id = data["source_message_id"]
+    prompt_message_id = data["prompt_message_id"]
+    parsed = parse_trim_range(message.text or "")
+    await state.clear()
+    if parsed is None:
+        await bot.edit_message_text(
+            TRIM_INVALID.format(MEDIA_TYPES[media_type]),
+            chat_id=message.chat.id,
+            message_id=prompt_message_id,
+        )
+        return
+    start, end = parsed
+    process_dir = get_process_dir(
+        bot, message.chat.id, message.from_user.id, message.message_id
+    )
+    source, ext = await download_telegram_media(
+        bot, file_id, process_dir, str(source_message_id)
+    )
+    output = os.path.join(process_dir, f"{message.message_id}{ext}")
     try:
-        async with user_directory(user_id, job_id) as folder:
-            try:
-                path, uploader, title, video_id = await to_thread(
-                    fetch_media, message.text, mode, folder
-                )
-                args = (on,) if mode in FMT else ()
-                if mode == ANIM:
-                    path = await convert_to_anim(message.chat.id, path, *args, ratio)
-                elif mode == VNOTE:
-                    path = await convert_to_note(message.chat.id, path, *args, mute)
-                elif mode in PROCESS:
-                    path = await PROCESS[mode](message.chat.id, path, *args)
-                video = mode == DEFAULT and state["video"] == "1"
-                if mode == DEFAULT and not video:
-                    name = clean_name(uploader)
-                    title_clean = clean_name(title, title=True)
-                    if name and title_clean:
-                        full = f"{name} - {title_clean}"
-                    elif name:
-                        full = name
-                    elif title_clean:
-                        full = title_clean
-                    else:
-                        full = video_id
-                    filename = f"{adjust_case(full)}{path.suffix}"
-                    msg = await message.reply_document(
-                        FSInputFile(path, filename=filename)
-                    )
-                    file_id = msg.document.file_id
-                else:
-                    file_id = await send_file(message, VIDEO if video else mode, path)
-                await set_file_id(key, file_id)
-            except (DownloadError, KeyError):
-                return await wait.edit_text(DL_FAIL)
-            except (CalledProcessError, OSError):
-                return await wait.edit_text(SEND_FAIL.format(PROC_ERR))
-            except TelegramAPIError:
-                return await wait.edit_text(SEND_FAIL.format(SEND_ERR))
-            except Exception:
-                return await wait.edit_text(DL_FAIL)
-        await wait.delete()
+        await trim_media(source, output, start, end)
+        await _send_trimmed(message, media_type, output)
+        await bot.delete_message(
+            chat_id=message.chat.id, message_id=prompt_message_id
+        )
     except Exception:
-        with suppress(Exception):
-            await wait.edit_text(DL_FAIL)
+        pass
+    finally:
+        cleanup_process_dir(process_dir)
+        cleanup_user_dir_if_empty(
+            bot, message.chat.id, message.from_user.id
+        )
+        cleanup_chat_dir_if_empty(bot, message.chat.id)
+
+
+@router.message(
+    F.text,
+    ~F.text.regexp(r"^https?://\S+$"),
+    ~F.text.in_(MODE_COMMAND),
+)
+async def handle_rotating_reply(message: Message, bot: Bot) -> None:
+    chat_id = message.chat.id
+    thread_id = message.message_thread_id
+    user_id = message.from_user.id
+    text = message.text.strip()
+    lang_enabled = await get_lang(chat_id, thread_id, user_id)
+
+    if chat_id > 0:
+        if lang_enabled:
+            target = await get_trans_lang(chat_id, thread_id, user_id)
+            translated = await translate_text(text, target)
+            if translated is not None:
+                await message.reply(translated)
+                return
+        index = await get_next_reply_index(chat_id, thread_id)
+        reply = ROTATING_REPLIES[index % len(ROTATING_REPLIES)]
+        await message.reply(reply)
+        return
+
+    if text == BOT_KEYWORD:
+        index = await get_next_reply_index(chat_id, thread_id)
+        reply = ROTATING_REPLIES[index % len(ROTATING_REPLIES)]
+        await message.reply(reply)
+        return
+
+    if lang_enabled:
+        target = await get_trans_lang(chat_id, thread_id, user_id)
+        translated = await translate_text(text, target)
+        if translated is not None:
+            await message.reply(translated)

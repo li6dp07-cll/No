@@ -1,67 +1,135 @@
-from redis.asyncio import Redis
+import os
 
-from Reply import VNOTE
-
-NOTICE_IDS: str = ""
-db: Redis | None = None
-
-DEFAULTS = {
-    "active": VNOTE,
-    "previous": "",
-    "video": "0",
-    "lang": "en",
-    "lang_on": "0",
-    "ratio": "",
-    "owner": "0",
-    "owner_name_idx": "0",
-    "owner_color_idx": "0",
-    "owner_link_idx": "0",
-}
+import redis.asyncio as aioredis
+from aiogram import Bot
+from aiogram.types import ChatMemberAdministrator, ChatMemberOwner
 
 
-def set_notice_ids(ids: str):
-    global NOTICE_IDS
-    NOTICE_IDS = ids
+VOICE = "voice"
+VIDEO_NOTE = "video_note"
+ANIMATION = "animation"
+DEFAULT = "default"
+
+TRANS_RU = "ru"
+TRANS_EN = "en"
+
+PREFIX_MODE = "mode"
+PREFIX_PREV = "prev"
+PREFIX_ROTATION = "rotation"
+PREFIX_LANG = "lang"
+PREFIX_TRANS = "trans"
+SEP_USER = ":user:"
+SEP_CHAT = ":chat:"
+SEP_THREAD = ":thread:"
 
 
-def init_db(url: str) -> Redis:
-    global db
-    db = Redis.from_url(url, decode_responses=True)
-    return db
+async def get_redis() -> aioredis.Redis:
+    return aioredis.from_url(os.getenv("REDIS_URL"), decode_responses=True)
 
 
-def state_key(message, user_id):
-    chat = message.chat
-    if chat.type == "private":
-        return f"{chat.id}:{user_id}"
-    if message.is_topic_message and message.message_thread_id:
-        return f"{chat.id}:{message.message_thread_id}"
-    return str(chat.id)
+def _build_scope(chat_id: int, thread_id: int | None, user_id: int) -> str:
+    if chat_id > 0:
+        return f"{SEP_USER}{user_id}"
+    if thread_id is not None:
+        return f"{SEP_CHAT}{chat_id}{SEP_THREAD}{thread_id}"
+    return f"{SEP_CHAT}{chat_id}"
 
 
-def reply_key(message, user_id):
-    return f"reply:{message.chat.id}:{user_id}"
+def _mode_key(chat_id: int, thread_id: int | None, user_id: int) -> str:
+    return f"{PREFIX_MODE}{_build_scope(chat_id, thread_id, user_id)}"
 
 
-async def get_state(key):
-    return {**DEFAULTS, **(await db.hgetall(key))}
+def _prev_key(chat_id: int, thread_id: int | None, user_id: int) -> str:
+    return f"{PREFIX_PREV}{_build_scope(chat_id, thread_id, user_id)}"
 
 
-async def set_state(key, **fields):
-    await db.hset(key, mapping=fields)
+def _rotation_key(chat_id: int, thread_id: int | None) -> str:
+    if chat_id > 0:
+        return f"{PREFIX_ROTATION}{SEP_USER}{chat_id}"
+    if thread_id is not None:
+        return f"{PREFIX_ROTATION}{SEP_CHAT}{chat_id}{SEP_THREAD}{thread_id}"
+    return f"{PREFIX_ROTATION}{SEP_CHAT}{chat_id}"
 
 
-async def get_reply_index(key):
-    return int((await db.hget(key, "reply")) or 0)
+def _lang_key(chat_id: int, thread_id: int | None, user_id: int) -> str:
+    return f"{PREFIX_LANG}{_build_scope(chat_id, thread_id, user_id)}"
 
 
-async def set_reply_index(key, idx):
-    await db.hset(key, "reply", str(idx))
+def _trans_key(chat_id: int, thread_id: int | None, user_id: int) -> str:
+    return f"{PREFIX_TRANS}{_build_scope(chat_id, thread_id, user_id)}"
 
 
-async def get_file_id(key):
-    return await db.hget(key, "file_id")
+async def get_mode(chat_id: int, thread_id: int | None, user_id: int) -> str:
+    r = await get_redis()
+    mode = await r.get(_mode_key(chat_id, thread_id, user_id))
+    await r.aclose()
+    return mode or VIDEO_NOTE
 
 
-async def set_file_id(key, file_id):
-    await db.hset(key, "file_id", file_id)
+async def get_prev_mode(
+    chat_id: int, thread_id: int | None, user_id: int
+) -> str | None:
+    r = await get_redis()
+    mode = await r.get(_prev_key(chat_id, thread_id, user_id))
+    await r.aclose()
+    return mode
+
+
+async def set_mode(
+    chat_id: int, thread_id: int | None, user_id: int, mode: str
+) -> None:
+    r = await get_redis()
+    key = _mode_key(chat_id, thread_id, user_id)
+    current = await r.get(key)
+    if current is not None and current != mode:
+        await r.set(_prev_key(chat_id, thread_id, user_id), current)
+    await r.set(key, mode)
+    await r.aclose()
+
+
+async def get_next_reply_index(
+    chat_id: int, thread_id: int | None
+) -> int:
+    r = await get_redis()
+    index = await r.incr(_rotation_key(chat_id, thread_id))
+    await r.aclose()
+    return index - 1
+
+
+async def get_lang(chat_id: int, thread_id: int | None, user_id: int) -> bool:
+    r = await get_redis()
+    value = await r.get(_lang_key(chat_id, thread_id, user_id))
+    await r.aclose()
+    return value == "1"
+
+
+async def set_lang(
+    chat_id: int, thread_id: int | None, user_id: int, enabled: bool
+) -> None:
+    r = await get_redis()
+    await r.set(
+        _lang_key(chat_id, thread_id, user_id), "1" if enabled else "0"
+    )
+    await r.aclose()
+
+
+async def get_trans_lang(
+    chat_id: int, thread_id: int | None, user_id: int
+) -> str:
+    r = await get_redis()
+    value = await r.get(_trans_key(chat_id, thread_id, user_id))
+    await r.aclose()
+    return value or TRANS_EN
+
+
+async def set_trans_lang(
+    chat_id: int, thread_id: int | None, user_id: int, lang: str
+) -> None:
+    r = await get_redis()
+    await r.set(_trans_key(chat_id, thread_id, user_id), lang)
+    await r.aclose()
+
+
+async def is_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
+    member = await bot.get_chat_member(chat_id, user_id)
+    return isinstance(member, (ChatMemberAdministrator, ChatMemberOwner))
