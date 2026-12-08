@@ -1,52 +1,52 @@
-MODE_COMMAND = {"ادت", "الاعدادات", "اعدادات", "ايدت"}
-
-MODE_PROMPT = "تستطيع تغيير وضع عمل البوت\nمن هنا"
-
-VOICE_BUTTON = "فويس"
-VIDEO_NOTE_BUTTON = "فيدنوت"
-ANIMATION_BUTTON = "انيميشن"
-DEFAULT_BUTTON = "افتراضي"
-LANG_BUTTON = "لغتي"
-RUS_BUTTON = "rUS"
-ENG_BUTTON = "eNG"
-
-ACTIVATE_BUTTON = "تفعيل"
-DEACTIVATE_BUTTON = "تعطيل"
-BACK_BUTTON = "عودة"
-
-TRIM_COMMANDS = {"قص", "تعديل"}
-
-TRIM_PROMPT = (
-    "يلزم أن يكون بين التوقيتين مسافة، أو - أو / بشرط "
-    "مسافة قبل وبعد الفاصل الرمزي\n"
-    "مثال: 1:30 أو 1:00 1:30 أو 1:00 - 1:30"
-)
-
-TRIM_INVALID = "صيغة قص غير مقبولة او ان\n{} غير صالح"
-
-DOWNLOAD_START = "كوسي امور كوسي شطور\nكوسي ولهان كوسي عشقان"
-
-DOWNLOAD_FAILED = "الرابط مو مدعوم لو الموقع ميريد يتعاون\nعير {}"
-
-DOWNLOAD_FAILED_WORDS = ("بطيزي", "بكسي")
-
-STARTUP_NOTICE = "اشتغل البوت مرتلخ همواح\nالعيرك"
-
-ROTATING_REPLIES = (
+BOT_TRIGGER = "بوت"
+ADMIN_COMMANDS = ("ادت", "اعدادات", "ايدت", "الاعدادات", "وضع", "الوضع")
+MODE_VOICE = "فويس"
+MODE_DEFAULT = "افتراضي"
+MODE_STICKER = "ستيكر"
+MODE_NOTE = "فيدنوت"
+MODE_LANG = "لغتي"
+MODE_MSG = "تستطيع تغيير وضع عمل البوت\nمن هنا"
+MODE_DENIED = "ليس مسموح لك القيام\nبهذا التغيير"
+DEFAULT_SEND_DOCUMENT = "مستند"
+DEFAULT_SEND_VIDEO = "فيديو"
+LANG_ENG = "eNG"
+LANG_RUS = "rUS"
+LANG_ENABLE = "تفعيل"
+LANG_DISABLE = "تعطيل"
+LANG_BACK = "عودة"
+LANG_MSG = "تستطيع تغيير لغتي من هنا مولاي\nاضغط زرا من الازرار"
+STICKER_MSG = "تستطيع تغيير اعدادات الستيكر من هنا مولاي\nاضغط زرا من الازرار"
+STICKER_ENABLE = "تفعيل"
+STICKER_DISABLE = "تعطيل"
+STICKER_LANDSCAPE = "↪️"
+STICKER_PORTRAIT = "↩️"
+STICKER_DOUBLE_ROTATE = "〽️"
+STICKER_FLIP = "↔️"
+STICKER_DIMENSIONS = "الابعاد"
+STICKER_DIM_9_16 = "9:16"
+STICKER_DIM_16_9 = "16:9"
+MEDIA_STICKER = "الستيكر"
+MEDIA_VIDEO = "الفيديو"
+MEDIA_DOC = "المستند"
+MEDIA_AUDIO = "الفويس"
+MEDIA_NOTE = "الفيدنوت"
+TARGET_VOICE = "فويس"
+TARGET_NOTE = "فيدنوت"
+TARGET_STICKER = "ستيكر"
+NO_AUDIO_MSG = "لا يتوفر صوت بهذا {} مولاي ابوس عيرك\nاعفو عني"
+CONVERT_WAIT_MSG = "سيتم ارسال {} ك {} مولاي\nتمهل قليلا"
+EDIT_KEYWORDS = ("تعديل", "قص")
+EDIT_SEPARATOR_MSG = "الفواصل الزمنيه مابين التوقيتان\nيقبل / و - ويلزم ان يكون ماقبلهم وبعدهم disTANce"
+EDIT_FAIL_MSG = "المدة غير مدعومه او ان الفويس غير صالح\nالمعذرة"
+LOADING_TEXT = "كوسي امور كوسي شطور\nكوسي ولهان كوسي عشقان"
+LINK_FAIL_TEXT = "الرابط غير مدعوم او الموقع ميريد يتعاون\nالعق كسي يلا"
+WAIT_TEXT = "انتظر دورك ليس هناك مكان\nشاغر الان"
+BOOT_TEXT = "اشتغل البوت مرتلخ اوف\nالعق عيرك"
+BUTTON_NAMES = ("المنشئ", "المالك", "المطور")
+RANDOM_REPLIES = (
     "اهلين وسهلين\nاستاذ/ة",
     "مو ناوي تستعملني مثل البوتات ترى بس اضوج\nينتفخ ديسي",
     "ترى يمكن انطيك بلوك\nواعوفك ملبوس",
     "راح انزع وتنيكني بدال هذا الاستنياج\nشو داضوج",
     "ترى امص عيرك ماتنيكني وتضرط طيزي\nوتفوخ كسي",
-)
-
-BOT_KEYWORD = "بوت"
-
-MEDIA_NAMES = (
-    "الفويس",
-    "الاوديو",
-    "الفيديو",
-    "الفيدنوت",
-    "الانيميشن",
-    "المستند",
 )

@@ -1,366 +1,270 @@
-import os
-import random
+import logging
+import re
 
-from aiogram import Bot, F, Router
-from aiogram.types import CallbackQuery, FSInputFile, Message
+from aiogram import Bot, F
+from aiogram.types import CallbackQuery, Message
 
 from Reply import (
-    DOWNLOAD_FAILED,
-    DOWNLOAD_FAILED_WORDS,
-    DOWNLOAD_START,
-)
-from TrANs import (
-    cleanup_chat_dir_if_empty,
-    cleanup_process_dir,
-    cleanup_user_dir_if_empty,
-    get_process_dir,
-    is_supported_link,
+    ADMIN_COMMANDS,
+    BOT_TRIGGER,
+    BUTTON_NAMES,
+    EDIT_KEYWORDS,
+    LANG_MSG,
+    MODE_DENIED,
+    MODE_MSG,
+    MODE_NOTE,
+    MODE_STICKER,
+    MODE_VOICE,
+    RANDOM_REPLIES,
+    STICKER_MSG,
 )
 from bToN import (
-    ACTIVATE,
-    ANIMATION_ACTIVATE,
-    ANIMATION_DEACTIVATE,
-    BACK,
-    DEACTIVATE,
-    DEFAULT_ACTIVATE,
-    DEFAULT_DEACTIVATE,
-    ENG,
-    LANG,
-    LANG_ACTIVATE,
-    LANG_DEACTIVATE,
-    RUS,
-    build_animation_submenu,
-    build_default_submenu,
-    build_lang_submenu,
-    build_mode_keyboard,
-    build_video_note_submenu,
+    build_default_markup,
+    build_dimensions_markup,
+    build_lang_markup,
+    build_mode_markup,
+    build_specific_markup,
+    build_sticker_markup,
 )
 from cAsh import (
-    ANIMATION,
-    DEFAULT,
-    TRANS_EN,
-    TRANS_RU,
-    VIDEO_NOTE,
-    VOICE,
-    get_lang,
-    get_mode,
-    get_prev_mode,
-    get_trans_lang,
-    set_lang,
-    set_mode,
-    set_trans_lang,
+    AdtStorage,
+    ButtonCycleStorage,
+    DefaultSettings,
+    FileIdCache,
+    LangCodeStorage,
+    LangStorage,
+    ModeStorage,
+    ReplyCounter,
+    StickerSettings,
+    get_mode_key,
 )
-from FFMpe import (
-    VIDEO_EXTENSION,
-    VOICE_EXTENSION,
-    to_animation,
-    to_voice,
-    to_video_note,
+from ediT import handle_pending_edit, set_edit_state
+from MesSA import (
+    handle_admin_logic,
+    handle_media_request,
+    handle_translation_logic,
+    process_url,
 )
-from yTdLp import download
+
+log = logging.getLogger("voicebot")
+URL_RE = re.compile(r"https?://\S+")
 
 
-router = Router()
-
-
-async def _toggle_mode(
-    query: CallbackQuery, target: str, fallback: str
-) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    current = await get_mode(chat_id, thread_id, user_id)
-    if current == target:
-        prev = await get_prev_mode(chat_id, thread_id, user_id)
-        new_mode = prev if prev is not None else fallback
-        await set_mode(chat_id, thread_id, user_id, new_mode)
+def _parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
+    if not data or "|" not in data:
+        return None
+    head, owner_part, mode_key = data.split("|", 2)
+    if ":" in head:
+        action, field = head.split(":", 1)
     else:
-        await set_mode(chat_id, thread_id, user_id, target)
-    mode = await get_mode(chat_id, thread_id, user_id)
-    lang = await get_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_mode_keyboard(
-            voice_active=mode == VOICE,
-            video_note_active=mode == VIDEO_NOTE,
-            animation_active=mode == ANIMATION,
-            default_active=mode == DEFAULT,
-            lang_active=lang,
-        )
-    )
-    await query.answer()
+        action, field = head, None
+    return action, field, int(owner_part), mode_key
 
 
-@router.callback_query(F.data == VOICE)
-async def handle_voice_button(query: CallbackQuery) -> None:
-    await _toggle_mode(query, VOICE, ANIMATION)
+def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, sticker, default, file_cache):
+    async def _random_markup(chat_id: int):
+        total = len(BUTTON_NAMES)
+        index = await btn_cycle.get_index(chat_id)
+        markup = build_specific_markup(index)
+        await btn_cycle.advance(chat_id, total)
+        return markup
 
+    async def _deny(callback: CallbackQuery, user_id: int, owner_id: int) -> bool:
+        if user_id != owner_id:
+            await callback.answer(MODE_DENIED, show_alert=True)
+            return True
+        return False
 
-@router.callback_query(F.data == VIDEO_NOTE)
-async def handle_video_note_button(query: CallbackQuery) -> None:
-    mode = await get_mode(
-        query.message.chat.id,
-        query.message.message_thread_id,
-        query.from_user.id,
-    )
-    enabled = mode == VIDEO_NOTE
-    await query.message.edit_reply_markup(
-        reply_markup=build_video_note_submenu(enabled)
-    )
-    await query.answer()
+    async def _apply_toggle(field: str, mode_key: str) -> str:
+        current_mode = await modes.get(mode_key)
+        if current_mode == field:
+            previous = await modes.get_previous(mode_key)
+            new_mode = previous if previous else "default"
+        else:
+            await modes.set_previous(mode_key, current_mode)
+            new_mode = field
+        await modes.set(mode_key, new_mode)
+        return new_mode
 
+    async def on_message(message: Message, bot: Bot):
+        if message.chat.type == "channel":
+            return
+        if not message.text:
+            return
+        text = message.text.strip()
+        chat_id, user_id, mode_key = get_mode_key(message)
+        is_private = message.chat.type == "private"
 
-@router.callback_query(F.data == ANIMATION)
-async def handle_animation_button(query: CallbackQuery) -> None:
-    mode = await get_mode(
-        query.message.chat.id,
-        query.message.message_thread_id,
-        query.from_user.id,
-    )
-    enabled = mode == ANIMATION
-    await query.message.edit_reply_markup(
-        reply_markup=build_animation_submenu(enabled)
-    )
-    await query.answer()
+        if await handle_pending_edit(message, bot, file_cache):
+            return
 
+        if message.reply_to_message and text in (MODE_NOTE, MODE_VOICE, MODE_STICKER):
+            if await handle_media_request(message, bot, text, sticker, file_cache):
+                return
 
-@router.callback_query(F.data == DEFAULT)
-async def handle_default_button(query: CallbackQuery) -> None:
-    mode = await get_mode(
-        query.message.chat.id,
-        query.message.message_thread_id,
-        query.from_user.id,
-    )
-    enabled = mode == DEFAULT
-    await query.message.edit_reply_markup(
-        reply_markup=build_default_submenu(enabled)
-    )
-    await query.answer()
+        if message.reply_to_message and text.startswith(EDIT_KEYWORDS):
+            if message.reply_to_message.voice or message.reply_to_message.video_note or message.reply_to_message.video:
+                await set_edit_state(message, bot)
+                return
 
+        if url_match := URL_RE.search(text):
+            url = url_match.group(0)
+            if "t.me/" in url or "telegram.me/" in url:
+                if is_private:
+                    index = await counter.next_index(user_id, len(RANDOM_REPLIES))
+                    await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(chat_id))
+                return
+            current_mode = await modes.get(mode_key)
+            await process_url(message, bot, url, mode_key, current_mode, sticker, default, file_cache)
+            return
 
-@router.callback_query(F.data == LANG)
-async def handle_lang_button(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    enabled = await get_lang(chat_id, thread_id, user_id)
-    lang = await get_trans_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_lang_submenu(enabled, lang)
-    )
-    await query.answer()
+        if text in ADMIN_COMMANDS:
+            if await handle_admin_logic(message, bot, mode_key, adt):
+                markup = build_mode_markup(await modes.get(mode_key), await lang.get(mode_key), user_id, mode_key, is_private)
+                sent_message = await message.reply(MODE_MSG, reply_markup=markup)
+                if not is_private:
+                    old_messages = await adt.get_messages(mode_key)
+                    old_messages.append(sent_message.message_id)
+                    await adt.save_messages(mode_key, old_messages)
+                return
 
+        if is_private and await lang.get(mode_key):
+            translated = await handle_translation_logic(text, mode_key, lang_code)
+            if translated:
+                await message.reply(translated)
+                return
 
-@router.callback_query(F.data == ACTIVATE)
-async def handle_activate(query: CallbackQuery) -> None:
-    await set_mode(
-        query.message.chat.id,
-        query.message.message_thread_id,
-        query.from_user.id,
-        VIDEO_NOTE,
-    )
-    await query.message.edit_reply_markup(
-        reply_markup=build_video_note_submenu(True)
-    )
-    await query.answer()
+        if is_private or text == BOT_TRIGGER:
+            index = await counter.next_index(user_id, len(RANDOM_REPLIES))
+            await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(chat_id))
 
+    async def on_callback(callback: CallbackQuery):
+        if callback.message.chat.type == "channel":
+            await callback.answer()
+            return
+        parsed = _parse_callback(callback.data)
+        if not parsed:
+            return
+        action, field, owner_id, mode_key = parsed
+        user_id = callback.from_user.id
+        if await _deny(callback, user_id, owner_id):
+            return
+        is_private = callback.message.chat.type == "private"
 
-@router.callback_query(F.data == DEACTIVATE)
-async def handle_deactivate(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    prev = await get_prev_mode(chat_id, thread_id, user_id)
-    new_mode = prev if prev is not None else VOICE
-    await set_mode(chat_id, thread_id, user_id, new_mode)
-    await query.message.edit_reply_markup(
-        reply_markup=build_video_note_submenu(False)
-    )
-    await query.answer()
+        if action in ("lang", "setlang") and not is_private:
+            await callback.answer()
+            return
 
+        if action == "toggle_state":
+            if field == "lang":
+                new_lang = not await lang.get(mode_key)
+                await lang.set(mode_key, new_lang)
+                current_code = await lang_code.get(mode_key)
+                await callback.message.edit_reply_markup(
+                    reply_markup=build_lang_markup(new_lang, current_code, owner_id, mode_key)
+                )
+            elif field in ("sticker", "default"):
+                current_mode = await modes.get(mode_key)
+                if current_mode != field:
+                    await modes.set_previous(mode_key, current_mode)
+                    await modes.set(mode_key, field)
+                else:
+                    previous = await modes.get_previous(mode_key)
+                    await modes.set(mode_key, previous if previous else "default")
+                new_mode = await modes.get(mode_key)
+                if field == "sticker":
+                    settings = await sticker.get(mode_key)
+                    await callback.message.edit_reply_markup(
+                        reply_markup=build_sticker_markup(settings, owner_id, mode_key, new_mode == "sticker")
+                    )
+                else:
+                    settings = await default.get(mode_key)
+                    await callback.message.edit_reply_markup(
+                        reply_markup=build_default_markup(settings, owner_id, mode_key, new_mode == "default")
+                    )
 
-@router.callback_query(F.data == ANIMATION_ACTIVATE)
-async def handle_animation_activate(query: CallbackQuery) -> None:
-    await set_mode(
-        query.message.chat.id,
-        query.message.message_thread_id,
-        query.from_user.id,
-        ANIMATION,
-    )
-    await query.message.edit_reply_markup(
-        reply_markup=build_animation_submenu(True)
-    )
-    await query.answer()
+        elif action == "back":
+            mode_markup = build_mode_markup(await modes.get(mode_key), await lang.get(mode_key), owner_id, mode_key, is_private)
+            if field == "default":
+                await callback.message.edit_reply_markup(reply_markup=mode_markup)
+                await callback.answer()
+                return
+            await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup)
 
-
-@router.callback_query(F.data == ANIMATION_DEACTIVATE)
-async def handle_animation_deactivate(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    prev = await get_prev_mode(chat_id, thread_id, user_id)
-    new_mode = prev if prev is not None else VIDEO_NOTE
-    await set_mode(chat_id, thread_id, user_id, new_mode)
-    await query.message.edit_reply_markup(
-        reply_markup=build_animation_submenu(False)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == DEFAULT_ACTIVATE)
-async def handle_default_activate(query: CallbackQuery) -> None:
-    await set_mode(
-        query.message.chat.id,
-        query.message.message_thread_id,
-        query.from_user.id,
-        DEFAULT,
-    )
-    await query.message.edit_reply_markup(
-        reply_markup=build_default_submenu(True)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == DEFAULT_DEACTIVATE)
-async def handle_default_deactivate(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    prev = await get_prev_mode(chat_id, thread_id, user_id)
-    new_mode = prev if prev is not None else VOICE
-    await set_mode(chat_id, thread_id, user_id, new_mode)
-    await query.message.edit_reply_markup(
-        reply_markup=build_default_submenu(False)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == LANG_ACTIVATE)
-async def handle_lang_activate(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    await set_lang(chat_id, thread_id, user_id, True)
-    lang = await get_trans_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_lang_submenu(True, lang)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == LANG_DEACTIVATE)
-async def handle_lang_deactivate(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    await set_lang(chat_id, thread_id, user_id, False)
-    lang = await get_trans_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_lang_submenu(False, lang)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == RUS)
-async def handle_rus_button(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    await set_trans_lang(chat_id, thread_id, user_id, TRANS_RU)
-    enabled = await get_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_lang_submenu(enabled, TRANS_RU)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == ENG)
-async def handle_eng_button(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    await set_trans_lang(chat_id, thread_id, user_id, TRANS_EN)
-    enabled = await get_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_lang_submenu(enabled, TRANS_EN)
-    )
-    await query.answer()
-
-
-@router.callback_query(F.data == BACK)
-async def handle_back(query: CallbackQuery) -> None:
-    chat_id = query.message.chat.id
-    thread_id = query.message.message_thread_id
-    user_id = query.from_user.id
-    mode = await get_mode(chat_id, thread_id, user_id)
-    lang = await get_lang(chat_id, thread_id, user_id)
-    await query.message.edit_reply_markup(
-        reply_markup=build_mode_keyboard(
-            voice_active=mode == VOICE,
-            video_note_active=mode == VIDEO_NOTE,
-            animation_active=mode == ANIMATION,
-            default_active=mode == DEFAULT,
-            lang_active=lang,
-        )
-    )
-    await query.answer()
-
-
-async def _process_media(file_path: str, mode: str) -> str:
-    if mode == VIDEO_NOTE:
-        media_path = os.path.splitext(file_path)[0] + VIDEO_EXTENSION
-        await to_video_note(file_path, media_path)
-    elif mode == ANIMATION:
-        media_path = os.path.splitext(file_path)[0] + VIDEO_EXTENSION
-        await to_animation(file_path, media_path)
-    elif mode == DEFAULT:
-        media_path = file_path
-    else:
-        media_path = os.path.splitext(file_path)[0] + VOICE_EXTENSION
-        await to_voice(file_path, media_path)
-    return media_path
-
-
-async def _send_media(message: Message, mode: str, media_path: str) -> None:
-    if mode == VIDEO_NOTE:
-        await message.answer_video_note(FSInputFile(media_path))
-    elif mode == ANIMATION:
-        await message.answer_animation(FSInputFile(media_path))
-    elif mode == DEFAULT:
-        await message.answer_document(
-            FSInputFile(media_path),
-            disable_content_type_detection=True,
-        )
-    else:
-        await message.answer_voice(FSInputFile(media_path))
-
-
-@router.message(F.text.regexp(r"^https?://\S+$"))
-async def handle_link(message: Message, bot: Bot) -> None:
-    if not is_supported_link(message.text):
-        return
-    chat_id = message.chat.id
-    thread_id = message.message_thread_id
-    user_id = message.from_user.id
-    mode = await get_mode(chat_id, thread_id, user_id)
-    status = await message.reply(DOWNLOAD_START)
-    process_dir = get_process_dir(
-        bot, chat_id, user_id, message.message_id
-    )
-    try:
-        file_path = await download(message.text, mode, process_dir)
-        media_path = await _process_media(file_path, mode)
-    except Exception:
-        await status.edit_text(
-            DOWNLOAD_FAILED.format(
-                random.choice(DOWNLOAD_FAILED_WORDS)
+        elif action == "toggle":
+            new_mode = await _apply_toggle(field, mode_key)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_mode_markup(new_mode, await lang.get(mode_key), owner_id, mode_key, is_private)
             )
-        )
-        cleanup_process_dir(process_dir)
-        cleanup_user_dir_if_empty(bot, chat_id, user_id)
-        cleanup_chat_dir_if_empty(bot, chat_id)
-        return
-    await _send_media(message, mode, media_path)
-    await status.delete()
-    cleanup_process_dir(process_dir)
-    cleanup_user_dir_if_empty(bot, chat_id, user_id)
-    cleanup_chat_dir_if_empty(bot, chat_id)
+
+        elif action in ("default_menu", "default_set"):
+            if action == "default_menu":
+                settings = await default.get(mode_key)
+            else:
+                settings = await default.get(mode_key)
+                settings["send_as"] = "video" if field == "video" else "document"
+                await default.set(mode_key, settings)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_default_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "default")
+            )
+
+        elif action == "lang":
+            await callback.message.edit_text(
+                LANG_MSG,
+                reply_markup=build_lang_markup(await lang.get(mode_key), await lang_code.get(mode_key), owner_id, mode_key),
+            )
+
+        elif action == "setlang":
+            await lang_code.set(mode_key, field)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_lang_markup(await lang.get(mode_key), field, owner_id, mode_key)
+            )
+
+        elif action in ("sticker_menu", "sticker_set"):
+            if action == "sticker_menu":
+                settings = await sticker.get(mode_key)
+            else:
+                settings = await sticker.get(mode_key)
+                if field == "landscape":
+                    settings["landscape"] = not settings["landscape"]
+                    if settings["landscape"]:
+                        settings["portrait"] = False
+                elif field == "portrait":
+                    settings["portrait"] = not settings["portrait"]
+                    if settings["portrait"]:
+                        settings["landscape"] = False
+                elif field == "double_rotate":
+                    settings["double_rotate"] = not settings.get("double_rotate", False)
+                elif field == "flip":
+                    settings["flip_left"] = not settings["flip_left"]
+                await sticker.set(mode_key, settings)
+            current_mode = await modes.get(mode_key)
+            if action == "sticker_menu":
+                await callback.message.edit_text(
+                    STICKER_MSG,
+                    reply_markup=build_sticker_markup(settings, owner_id, mode_key, current_mode == "sticker"),
+                )
+            else:
+                await callback.message.edit_reply_markup(
+                    reply_markup=build_sticker_markup(settings, owner_id, mode_key, current_mode == "sticker")
+                )
+
+        elif action in ("dimensions_menu", "dim_ratio"):
+            settings = await sticker.get(mode_key)
+            if action == "dim_ratio":
+                ratio = field.replace("_", ":")
+                settings["crop_ratio"] = "none" if settings.get("crop_ratio") == ratio else ratio
+                await sticker.set(mode_key, settings)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_dimensions_markup(settings, owner_id, mode_key)
+            )
+
+        await callback.answer()
+
+    return on_message, on_callback
+
+
+def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, sticker, default, file_cache):
+    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, sticker, default, file_cache)
+    dispatcher.message.register(handler, F.text)
+    dispatcher.callback_query.register(callback)

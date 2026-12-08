@@ -1,40 +1,62 @@
 import asyncio
+import logging
 import os
+import sys
 
 from aiogram import Bot, Dispatcher
-from aiogram.fsm.storage.redis import RedisStorage
 
-from MesSA import router as message_router
-from Nookie import router as execution_router
-from Reply import STARTUP_NOTICE
+import Nookie
+from bToN import build_buttons, build_markup, parse_ids
+from cAsh import (
+    build_adt,
+    build_btn_cycle,
+    build_counter,
+    build_default,
+    build_file_cache,
+    build_lang,
+    build_lang_code,
+    build_modes,
+    build_sticker,
+    build_storage,
+)
+from Reply import BOOT_TEXT
+
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+REDIS_URL = os.environ.get("REDIS_URL")
+BOT_NOTICE = os.environ.get("boT_NoTice", "")
+
+logging.basicConfig(level=logging.INFO, stream=sys.stdout)
+log = logging.getLogger("voicebot")
 
 
-boT_TokeN = os.getenv("boT_TokeN")
-REDIS_URL = os.getenv("REDIS_URL")
-boT_NoTice = os.getenv("boT_NoTice")
+async def _notify(bot: Bot, user_id: int, name: str, style: str) -> None:
+    try:
+        await bot.send_message(user_id, BOOT_TEXT, reply_markup=build_markup(name, user_id, style))
+    except Exception as exc:
+        log.warning("boot notice to %s failed: %s", user_id, exc)
 
 
-async def notify_startup(bot: Bot) -> None:
-    if not boT_NoTice:
-        return
-    for raw_id in boT_NoTice.split("/"):
-        raw_id = raw_id.strip()
-        if not raw_id.isdigit():
-            continue
-        try:
-            await bot.send_message(int(raw_id), STARTUP_NOTICE)
-        except Exception:
-            continue
+async def send_boot_notice(bot: Bot) -> None:
+    await asyncio.gather(*[_notify(bot, *entry) for entry in build_buttons(parse_ids(BOT_NOTICE))])
 
 
 async def main() -> None:
-    bot = Bot(token=boT_TokeN)
-    storage = RedisStorage.from_url(REDIS_URL)
-    dp = Dispatcher(storage=storage)
-    dp.include_router(message_router)
-    dp.include_router(execution_router)
-    await notify_startup(bot)
-    await dp.start_polling(bot)
+    bot = Bot(token=BOT_TOKEN)
+    dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
+    Nookie.register(
+        dispatcher,
+        build_counter(REDIS_URL),
+        build_modes(REDIS_URL),
+        build_adt(REDIS_URL),
+        build_lang(REDIS_URL),
+        build_lang_code(REDIS_URL),
+        build_btn_cycle(REDIS_URL),
+        build_sticker(REDIS_URL),
+        build_default(REDIS_URL),
+        build_file_cache(REDIS_URL),
+    )
+    await send_boot_notice(bot)
+    await dispatcher.start_polling(bot, drop_pending_updates=True)
 
 
 if __name__ == "__main__":

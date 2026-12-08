@@ -3,59 +3,43 @@ import os
 
 import yt_dlp
 
-from TrANs import normalize_case
-from cAsh import ANIMATION, DEFAULT, VIDEO_NOTE
+MAX_FILESIZE = 48 * 1024 * 1024
+MAX_NOTE_FILESIZE = 20 * 1024 * 1024
 
 
-FORMAT_VOICE = "ba/b"
-FORMAT_VIDEO_NOTE = "bv*+ba/b"
-FORMAT_ANIMATION = "bv*/b"
+def _extract_entries(url: str) -> list[dict]:
+    options = {"quiet": True, "no_warnings": True, "extract_flat": True, "noplaylist": False}
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.extract_info(url, download=False)
+    if "entries" in info:
+        return [entry for entry in info["entries"] if entry]
+    return [info]
 
 
-def _build_name(info: dict, ext: str) -> str:
-    uploader = normalize_case(info.get("uploader") or "")
-    channel = normalize_case(info.get("channel") or "")
-    title = normalize_case(info.get("title") or "")
-
-    source = uploader or channel
-    if source and title:
-        base = f"{source} - {title}"
-    elif source:
-        base = source
-    elif title:
-        base = title
-    else:
-        base = info.get("id", "file")
-
-    return f"{base}{ext}"
-
-
-def _download(url: str, format_selector: str, output_dir: str) -> str:
+def _download(url: str, base: str, format_spec: str) -> tuple[dict, str]:
     options = {
-        "format": format_selector,
-        "outtmpl": f"{output_dir}/%(id)s.%(ext)s",
+        "format": format_spec,
+        "outtmpl": base + ".%(ext)s",
         "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "max_filesize": MAX_FILESIZE,
     }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
-        original = ydl.prepare_filename(info)
-
-    ext = original[original.rfind("."):]
-    new_name = _build_name(info, ext)
-    new_path = os.path.join(output_dir, new_name)
-    os.rename(original, new_path)
-    return new_path
+        path = ydl.prepare_filename(info)
+        if os.path.exists(path) and os.path.getsize(path) > MAX_FILESIZE:
+            raise RuntimeError(f"file too large: {os.path.getsize(path)}")
+        return info, path
 
 
-async def download(url: str, mode: str, output_dir: str) -> str:
-    if mode == VIDEO_NOTE:
-        format_selector = FORMAT_VIDEO_NOTE
-    elif mode == ANIMATION:
-        format_selector = FORMAT_ANIMATION
-    elif mode == DEFAULT:
-        format_selector = FORMAT_VIDEO_NOTE
-    else:
-        format_selector = FORMAT_VOICE
-    return await asyncio.to_thread(
-        _download, url, format_selector, output_dir
-    )
+async def get_entries(url: str) -> list[dict]:
+    return await asyncio.to_thread(_extract_entries, url)
+
+
+async def download(url: str, base: str) -> tuple[dict, str]:
+    return await asyncio.to_thread(_download, url, base, "ba/b")
+
+
+async def download_merge(url: str, base: str) -> tuple[dict, str]:
+    return await asyncio.to_thread(_download, url, base, "bv+ba/b")
