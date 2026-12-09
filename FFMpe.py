@@ -1,5 +1,4 @@
 import asyncio
-import os
 
 from yTdLp import MAX_FILESIZE, MAX_NOTE_FILESIZE
 
@@ -13,12 +12,6 @@ async def _run_ffmpeg(*args: str) -> bool:
     )
     await process.wait()
     return process.returncode == 0
-
-
-def _out_path(base: str, in_path: str, forced_ext: str | None = None) -> str:
-    if forced_ext:
-        return base + forced_ext
-    return base + os.path.splitext(in_path)[1]
 
 
 async def _trim(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:

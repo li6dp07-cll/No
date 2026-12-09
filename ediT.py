@@ -8,7 +8,7 @@ from aiogram.types import FSInputFile, Message
 
 from Reply import EDIT_FAIL_MSG, EDIT_SEPARATOR_MSG
 from cAsh import FileIdCache, safe_delete
-from FFMpe import _out_path, _trim
+from FFMpe import _trim
 from TrANs import cleanup, user_dir
 
 log = logging.getLogger("voicebot")
@@ -48,13 +48,14 @@ def _parse_time(value: str) -> float | None:
     return None
 
 
-def _extract_media(message: Message) -> tuple[str, str] | None:
+def _extract_media(message: Message) -> tuple[str, str, str] | None:
     if message.voice:
-        return "voice", message.voice.file_id
+        return "voice", message.voice.file_id, ".ogg"
     if message.video_note:
-        return "note", message.video_note.file_id
+        return "note", message.video_note.file_id, ".mp4"
     if message.video:
-        return "video", message.video.file_id
+        ext = os.path.splitext(message.video.file_name or "")[1] or ".mp4"
+        return "video", message.video.file_id, ext
     return None
 
 
@@ -94,7 +95,7 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
     media = _extract_media(media_message)
     if not media:
         return False
-    media_type, file_id = media
+    media_type, file_id, src_ext = media
 
     text_value = message.text.strip()
     clean_text = re.sub(r"[/\-]", " ", text_value)
@@ -138,8 +139,8 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
         telegram_file = await bot.get_file(file_id)
         await bot.download_file(telegram_file.file_path, in_path)
 
-        forced = {"voice": ".ogg", "note": ".mp4"}.get(media_type)
-        out_path = _out_path(os.path.join(workdir, base), in_path, forced)
+        forced = {"voice": ".ogg", "note": ".mp4"}.get(media_type, src_ext)
+        out_path = os.path.join(workdir, f"{base}{forced}")
         success = await _trim(in_path, out_path, start_value, end_value)
         if success:
             sent = await _send_file(message, media_type, out_path)
