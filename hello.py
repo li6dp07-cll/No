@@ -11,17 +11,20 @@ from cAsh import (
     build_adt,
     build_btn_cycle,
     build_counter,
-    build_default,
-    build_file_cache,
     build_lang,
     build_lang_code,
     build_modes,
-    build_sticker,
     build_storage,
+)
+from cAsh_Two import (
+    build_animation,
+    build_default,
+    build_file_cache,
+    build_note,
 )
 from Reply import BOOT_TEXT
 
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+BOT_TOKEN = os.environ.get("boT_TokeN", "")
 REDIS_URL = os.environ.get("REDIS_URL")
 BOT_NOTICE = os.environ.get("boT_NoTice", "")
 
@@ -51,7 +54,8 @@ async def main() -> None:
         build_lang(REDIS_URL),
         build_lang_code(REDIS_URL),
         build_btn_cycle(REDIS_URL),
-        build_sticker(REDIS_URL),
+        build_animation(REDIS_URL),
+        build_note(REDIS_URL),
         build_default(REDIS_URL),
         build_file_cache(REDIS_URL),
     )

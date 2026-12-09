@@ -7,12 +7,31 @@ from aiogram import Bot
 from aiogram.types import FSInputFile, Message
 
 from Reply import EDIT_FAIL_MSG, EDIT_SEPARATOR_MSG
-from cAsh import FileIdCache, safe_delete
+from cAsh import safe_delete
+from cAsh_Two import FileIdCache
 from FFMpe import _trim
 from TrANs import cleanup, user_dir
 
 log = logging.getLogger("voicebot")
 EDIT_STATE = {}
+
+_REPLIERS = {
+    "voice": lambda message, file_id: message.reply_audio(file_id),
+    "note": lambda message, file_id: message.reply_video_note(file_id),
+    "animation": lambda message, file_id: message.reply_animation(file_id),
+    "document": lambda message, file_id: message.reply_document(file_id),
+    "video": lambda message, file_id: message.reply_video(file_id),
+}
+
+_FILE_ID_KEYS = {
+    "voice": "audio",
+    "note": "video_note",
+    "animation": "animation",
+    "document": "document",
+    "video": "video",
+}
+
+_FORCED_EXT = {"voice": ".ogg", "note": ".mp4", "animation": ".mp4"}
 
 
 def _parse_time(value: str) -> float | None:
@@ -48,23 +67,28 @@ def _parse_time(value: str) -> float | None:
     return None
 
 
-def _extract_media(message: Message) -> tuple[str, str, str] | None:
+def _ext_from_name(name: str | None) -> str | None:
+    if not name:
+        return None
+    return os.path.splitext(name)[1] or None
+
+
+def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
     if message.voice:
         return "voice", message.voice.file_id, ".ogg"
     if message.video_note:
         return "note", message.video_note.file_id, ".mp4"
     if message.video:
-        ext = os.path.splitext(message.video.file_name or "")[1] or ".mp4"
-        return "video", message.video.file_id, ext
+        return "video", message.video.file_id, _ext_from_name(message.video.file_name)
+    if message.animation:
+        return "animation", message.animation.file_id, ".mp4"
+    if message.document:
+        return "document", message.document.file_id, _ext_from_name(message.document.file_name)
     return None
 
 
 def _reply_cached(message: Message, media_type: str, file_id: str):
-    if media_type == "voice":
-        return message.reply_audio(file_id)
-    if media_type == "note":
-        return message.reply_video_note(file_id)
-    return message.reply_video(file_id)
+    return _REPLIERS[media_type](message, file_id)
 
 
 def _send_file(message: Message, media_type: str, path: str):
@@ -72,11 +96,7 @@ def _send_file(message: Message, media_type: str, path: str):
 
 
 def _file_id_of(sent, media_type: str) -> str:
-    if media_type == "voice":
-        return sent.audio.file_id
-    if media_type == "note":
-        return sent.video_note.file_id
-    return sent.video.file_id
+    return getattr(sent, _FILE_ID_KEYS[media_type]).file_id
 
 
 async def set_edit_state(message: Message, bot: Bot) -> None:
@@ -96,6 +116,10 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
     if not media:
         return False
     media_type, file_id, src_ext = media
+
+    if src_ext is None and media_type in ("video", "document"):
+        await message.reply(EDIT_FAIL_MSG)
+        return True
 
     text_value = message.text.strip()
     clean_text = re.sub(r"[/\-]", " ", text_value)
@@ -139,7 +163,7 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
         telegram_file = await bot.get_file(file_id)
         await bot.download_file(telegram_file.file_path, in_path)
 
-        forced = {"voice": ".ogg", "note": ".mp4"}.get(media_type, src_ext)
+        forced = _FORCED_EXT.get(media_type, src_ext)
         out_path = os.path.join(workdir, f"{base}{forced}")
         success = await _trim(in_path, out_path, start_value, end_value)
         if success:

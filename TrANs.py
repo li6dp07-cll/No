@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 import re
@@ -71,7 +70,7 @@ def fix_format(text: str) -> str:
                 result.append(char)
         elif char.upper() in UPPER_TARGETS:
             result.append(char.upper())
-        elif "a" <= lowered <= "z" or "а" <= lowered <= "я":
+        elif "a" <= lowered <= "z":
             result.append(lowered)
         else:
             result.append(char)
@@ -112,15 +111,12 @@ def make_name(info: dict, fallback: str) -> str:
     return name[:120].rstrip() or fallback
 
 
-def _translate_sync(text: str, dest: str) -> str:
-    return Translator().translate(text, dest=dest)
-
-
 async def process_translation(text: str, dest: str) -> str | None:
     try:
-        translated = await asyncio.to_thread(_translate_sync, text, dest)
-        translated = translated.text if hasattr(translated, "text") else translated
-        return fix_format(translated.replace(".", "").strip())
+        async with Translator() as translator:
+            result = await translator.translate(text, dest=dest)
+            translated = result.text if hasattr(result, "text") else result
+            return fix_format(translated.replace(".", "").strip())
     except Exception as exc:
         log.warning("translation failed: %s", exc)
         return None

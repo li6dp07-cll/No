@@ -1,0 +1,176 @@
+import logging
+
+from aiogram.types import CallbackQuery
+
+from Reply import ANIMATION_MSG, LANG_MSG, MODE_MSG, NOTE_MSG
+from Nookie import _deny, _parse_callback
+from bToN import (
+    build_animation_dimensions_markup,
+    build_animation_markup,
+    build_default_markup,
+    build_lang_markup,
+    build_mode_markup,
+    build_note_dimensions_markup,
+    build_note_markup,
+)
+
+log = logging.getLogger("voicebot")
+
+_FEATURE_BUILDERS = {
+    "animation": (build_animation_markup, build_animation_dimensions_markup, ANIMATION_MSG),
+    "note": (build_note_markup, build_note_dimensions_markup, NOTE_MSG),
+}
+
+
+async def _apply_toggle(modes, field: str, mode_key: str) -> str:
+    current_mode = await modes.get(mode_key)
+    if current_mode == field:
+        previous = await modes.get_previous(mode_key)
+        new_mode = previous if previous else "default"
+    else:
+        await modes.set_previous(mode_key, current_mode)
+        new_mode = field
+    await modes.set(mode_key, new_mode)
+    return new_mode
+
+
+async def _switch_mode(modes, field: str, mode_key: str) -> str:
+    current_mode = await modes.get(mode_key)
+    if current_mode != field:
+        await modes.set_previous(mode_key, current_mode)
+        await modes.set(mode_key, field)
+    else:
+        previous = await modes.get_previous(mode_key)
+        await modes.set(mode_key, previous if previous else "default")
+    return await modes.get(mode_key)
+
+
+async def _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default):
+    if field == "lang":
+        new_lang = not await lang.get(mode_key)
+        await lang.set(mode_key, new_lang)
+        current_code = await lang_code.get(mode_key)
+        await callback.message.edit_reply_markup(
+            reply_markup=build_lang_markup(new_lang, current_code, owner_id, mode_key)
+        )
+        return
+    if field in ("animation", "note", "default"):
+        new_mode = await _switch_mode(modes, field, mode_key)
+        if field == "animation":
+            settings = await animation.get(mode_key)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_animation_markup(settings, owner_id, mode_key, new_mode == "animation")
+            )
+        elif field == "note":
+            settings = await note.get(mode_key)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_note_markup(settings, owner_id, mode_key, new_mode == "note")
+            )
+        else:
+            settings = await default.get(mode_key)
+            await callback.message.edit_reply_markup(
+                reply_markup=build_default_markup(settings, owner_id, mode_key, new_mode == "default")
+            )
+
+
+async def _handle_feature_menu(callback, action, field, owner_id, mode_key, modes, animation, note):
+    prefix = "animation" if action.startswith("animation") else "note"
+    store = animation if prefix == "animation" else note
+    menu_builder, _, title = _FEATURE_BUILDERS[prefix]
+    if action.endswith("_menu"):
+        settings = await store.get(mode_key)
+        active = await modes.get(mode_key) == prefix
+        await callback.message.edit_text(title, reply_markup=menu_builder(settings, owner_id, mode_key, active))
+        return
+    settings = await store.get(mode_key)
+    if field == "landscape":
+        settings["landscape"] = not settings["landscape"]
+        if settings["landscape"]:
+            settings["portrait"] = False
+    elif field == "portrait":
+        settings["portrait"] = not settings["portrait"]
+        if settings["portrait"]:
+            settings["landscape"] = False
+    elif field == "double_rotate":
+        settings["double_rotate"] = not settings.get("double_rotate", False)
+    elif field == "flip":
+        settings["flip_left"] = not settings["flip_left"]
+    await store.set(mode_key, settings)
+    active = await modes.get(mode_key) == prefix
+    await callback.message.edit_reply_markup(reply_markup=menu_builder(settings, owner_id, mode_key, active))
+
+
+async def _handle_dimensions(callback, action, field, owner_id, mode_key, animation, note):
+    prefix = "animation" if action.startswith("animation") else "note"
+    store = animation if prefix == "animation" else note
+    _, dims_builder, _ = _FEATURE_BUILDERS[prefix]
+    settings = await store.get(mode_key)
+    if action.endswith("_dim_ratio"):
+        ratio = field.replace("_", ":")
+        settings["crop_ratio"] = "none" if settings.get("crop_ratio") == ratio else ratio
+        await store.set(mode_key, settings)
+    await callback.message.edit_reply_markup(reply_markup=dims_builder(settings, owner_id, mode_key))
+
+
+async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default) -> None:
+    if callback.message.chat.type == "channel":
+        await callback.answer()
+        return
+    parsed = _parse_callback(callback.data)
+    if not parsed:
+        return
+    action, field, owner_id, mode_key = parsed
+    user_id = callback.from_user.id
+    if await _deny(callback, user_id, owner_id):
+        return
+    is_private = callback.message.chat.type == "private"
+
+    if action in ("lang", "setlang") and not is_private:
+        await callback.answer()
+        return
+
+    if action == "toggle_state":
+        await _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default)
+
+    elif action == "back":
+        mode_markup = build_mode_markup(await modes.get(mode_key), await lang.get(mode_key), owner_id, mode_key, is_private)
+        if field == "default":
+            await callback.message.edit_reply_markup(reply_markup=mode_markup)
+            await callback.answer()
+            return
+        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup)
+
+    elif action == "toggle":
+        new_mode = await _apply_toggle(modes, field, mode_key)
+        await callback.message.edit_reply_markup(
+            reply_markup=build_mode_markup(new_mode, await lang.get(mode_key), owner_id, mode_key, is_private)
+        )
+
+    elif action in ("default_menu", "default_set"):
+        settings = await default.get(mode_key)
+        if action == "default_set":
+            settings["send_as"] = "video" if field == "video" else "document"
+            await default.set(mode_key, settings)
+        await callback.message.edit_reply_markup(
+            reply_markup=build_default_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "default")
+        )
+
+    elif action == "lang":
+        await callback.message.edit_text(
+            LANG_MSG,
+            reply_markup=build_lang_markup(await lang.get(mode_key), await lang_code.get(mode_key), owner_id, mode_key),
+        )
+
+    elif action == "setlang":
+        await lang_code.set(mode_key, field)
+        await callback.message.edit_reply_markup(
+            reply_markup=build_lang_markup(await lang.get(mode_key), field, owner_id, mode_key)
+        )
+
+    elif action in ("animation_menu", "animation_set", "note_menu", "note_set"):
+        await _handle_feature_menu(callback, action, field, owner_id, mode_key, modes, animation, note)
+
+    elif action in ("animation_dimensions_menu", "note_dimensions_menu", "animation_dim_ratio", "note_dim_ratio"):
+        await _handle_dimensions(callback, action, field, owner_id, mode_key, animation, note)
+
+    await callback.answer()

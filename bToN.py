@@ -4,6 +4,15 @@ import os
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import (
+    ANIMATION_DIMENSIONS,
+    ANIMATION_DIM_9_16,
+    ANIMATION_DIM_16_9,
+    ANIMATION_DISABLE,
+    ANIMATION_DOUBLE_ROTATE,
+    ANIMATION_ENABLE,
+    ANIMATION_FLIP,
+    ANIMATION_LANDSCAPE,
+    ANIMATION_PORTRAIT,
     BUTTON_NAMES,
     DEFAULT_SEND_DOCUMENT,
     DEFAULT_SEND_VIDEO,
@@ -12,24 +21,39 @@ from Reply import (
     LANG_ENABLE,
     LANG_ENG,
     LANG_RUS,
+    MODE_ANIMATION,
     MODE_DEFAULT,
     MODE_LANG,
     MODE_NOTE,
-    MODE_STICKER,
     MODE_VOICE,
-    STICKER_DIMENSIONS,
-    STICKER_DIM_9_16,
-    STICKER_DIM_16_9,
-    STICKER_DISABLE,
-    STICKER_DOUBLE_ROTATE,
-    STICKER_ENABLE,
-    STICKER_FLIP,
-    STICKER_LANDSCAPE,
-    STICKER_PORTRAIT,
+    NOTE_DIMENSIONS,
+    NOTE_DIM_9_16,
+    NOTE_DIM_16_9,
+    NOTE_DISABLE,
+    NOTE_DOUBLE_ROTATE,
+    NOTE_ENABLE,
+    NOTE_FLIP,
+    NOTE_LANDSCAPE,
+    NOTE_PORTRAIT,
 )
 
 log = logging.getLogger("voicebot")
 BUTTON_STYLES = ("primary", "success", "danger")
+
+_FEATURE_LABELS = {
+    "animation": (
+        ANIMATION_ENABLE, ANIMATION_DISABLE,
+        ANIMATION_LANDSCAPE, ANIMATION_PORTRAIT,
+        ANIMATION_DOUBLE_ROTATE, ANIMATION_FLIP,
+        ANIMATION_DIMENSIONS, ANIMATION_DIM_9_16, ANIMATION_DIM_16_9,
+    ),
+    "note": (
+        NOTE_ENABLE, NOTE_DISABLE,
+        NOTE_LANDSCAPE, NOTE_PORTRAIT,
+        NOTE_DOUBLE_ROTATE, NOTE_FLIP,
+        NOTE_DIMENSIONS, NOTE_DIM_9_16, NOTE_DIM_16_9,
+    ),
+}
 
 
 def parse_ids(raw: str) -> list[int]:
@@ -44,7 +68,7 @@ def _style(flag: bool) -> str:
     return "primary" if flag else "danger"
 
 
-def _toggle_button(label_on: str, label_off: str, field: str, flag: bool, owner_id: int, mode_key: str) -> InlineKeyboardButton:
+def _toggle_button(label_on, label_off, field, flag, owner_id, mode_key) -> InlineKeyboardButton:
     return InlineKeyboardButton(
         text=label_on if flag else label_off,
         callback_data=f"toggle_state:{field}|{owner_id}|{mode_key}",
@@ -53,14 +77,14 @@ def _toggle_button(label_on: str, label_off: str, field: str, flag: bool, owner_
 
 
 def build_buttons(ids: list[int]) -> list[tuple[int, str, str]]:
-    result = []
-    for index, user_id in enumerate(_unique_ids(ids)):
-        result.append((
+    return [
+        (
             user_id,
             BUTTON_NAMES[index % len(BUTTON_NAMES)],
             BUTTON_STYLES[index % len(BUTTON_STYLES)],
-        ))
-    return result
+        )
+        for index, user_id in enumerate(_unique_ids(ids))
+    ]
 
 
 def build_markup(name: str, user_id: int, style: str) -> InlineKeyboardMarkup:
@@ -78,7 +102,7 @@ def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
     return build_markup(name, user_id, style)
 
 
-def build_mode_markup(current_mode: str, lang_active: bool, owner_id: int, mode_key: str, is_private: bool) -> InlineKeyboardMarkup:
+def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private) -> InlineKeyboardMarkup:
     buttons = {
         "voice": InlineKeyboardButton(
             text=MODE_VOICE,
@@ -90,19 +114,19 @@ def build_mode_markup(current_mode: str, lang_active: bool, owner_id: int, mode_
             callback_data=f"default_menu|{owner_id}|{mode_key}",
             style=_style(current_mode == "default"),
         ),
-        "sticker": InlineKeyboardButton(
-            text=MODE_STICKER,
-            callback_data=f"sticker_menu|{owner_id}|{mode_key}",
-            style=_style(current_mode == "sticker"),
+        "animation": InlineKeyboardButton(
+            text=MODE_ANIMATION,
+            callback_data=f"animation_menu|{owner_id}|{mode_key}",
+            style=_style(current_mode == "animation"),
         ),
         "note": InlineKeyboardButton(
             text=MODE_NOTE,
-            callback_data=f"toggle:note|{owner_id}|{mode_key}",
+            callback_data=f"note_menu|{owner_id}|{mode_key}",
             style=_style(current_mode == "note"),
         ),
     }
     rows = [
-        [buttons["sticker"]],
+        [buttons["animation"]],
         [buttons["voice"], buttons["note"], buttons["default"]],
     ]
     if is_private:
@@ -116,7 +140,7 @@ def build_mode_markup(current_mode: str, lang_active: bool, owner_id: int, mode_
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_default_markup(settings: dict, owner_id: int, mode_key: str, is_active: bool) -> InlineKeyboardMarkup:
+def build_default_markup(settings, owner_id, mode_key, is_active) -> InlineKeyboardMarkup:
     send_as = settings.get("send_as", "document")
     return InlineKeyboardMarkup(inline_keyboard=[
         [_toggle_button(LANG_DISABLE, LANG_ENABLE, "default", is_active, owner_id, mode_key)],
@@ -136,62 +160,80 @@ def build_default_markup(settings: dict, owner_id: int, mode_key: str, is_active
     ])
 
 
-def build_sticker_markup(settings: dict, owner_id: int, mode_key: str, is_active: bool) -> InlineKeyboardMarkup:
+def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKeyboardMarkup:
+    enable_label, disable_label, landscape_label, portrait_label, double_rotate_label, flip_label, dimensions_label, _, _ = _FEATURE_LABELS[prefix]
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
-            text=STICKER_DIMENSIONS,
-            callback_data=f"dimensions_menu|{owner_id}|{mode_key}",
+            text=dimensions_label,
+            callback_data=f"{prefix}_dimensions_menu|{owner_id}|{mode_key}",
             style="success" if settings.get("crop_ratio", "none") == "none" else "primary",
         )],
         [
             InlineKeyboardButton(
-                text=STICKER_PORTRAIT,
-                callback_data=f"sticker_set:portrait|{owner_id}|{mode_key}",
+                text=portrait_label,
+                callback_data=f"{prefix}_set:portrait|{owner_id}|{mode_key}",
                 style=_style(settings["portrait"]),
             ),
-            _toggle_button(STICKER_DISABLE, STICKER_ENABLE, "sticker", is_active, owner_id, mode_key),
+            _toggle_button(disable_label, enable_label, prefix, is_active, owner_id, mode_key),
             InlineKeyboardButton(
-                text=STICKER_LANDSCAPE,
-                callback_data=f"sticker_set:landscape|{owner_id}|{mode_key}",
+                text=landscape_label,
+                callback_data=f"{prefix}_set:landscape|{owner_id}|{mode_key}",
                 style=_style(settings["landscape"]),
             ),
         ],
         [
             InlineKeyboardButton(
-                text=STICKER_DOUBLE_ROTATE,
-                callback_data=f"sticker_set:double_rotate|{owner_id}|{mode_key}",
+                text=double_rotate_label,
+                callback_data=f"{prefix}_set:double_rotate|{owner_id}|{mode_key}",
                 style=_style(settings.get("double_rotate", False)),
             ),
             InlineKeyboardButton(
-                text=STICKER_FLIP,
-                callback_data=f"sticker_set:flip|{owner_id}|{mode_key}",
+                text=flip_label,
+                callback_data=f"{prefix}_set:flip|{owner_id}|{mode_key}",
                 style=_style(settings["flip_left"]),
             ),
         ],
-        [InlineKeyboardButton(text=LANG_BACK, callback_data=f"back:sticker|{owner_id}|{mode_key}", style="success")],
+        [InlineKeyboardButton(text=LANG_BACK, callback_data=f"back:{prefix}|{owner_id}|{mode_key}", style="success")],
     ])
 
 
-def build_dimensions_markup(settings: dict, owner_id: int, mode_key: str) -> InlineKeyboardMarkup:
+def _feature_dimensions_markup(settings, owner_id, mode_key, prefix) -> InlineKeyboardMarkup:
+    *_, dim_9_16, dim_16_9 = _FEATURE_LABELS[prefix]
     crop_ratio = settings.get("crop_ratio", "none")
     return InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(
-                text=STICKER_DIM_9_16,
-                callback_data=f"dim_ratio:9_16|{owner_id}|{mode_key}",
+                text=dim_9_16,
+                callback_data=f"{prefix}_dim_ratio:9_16|{owner_id}|{mode_key}",
                 style=_style(crop_ratio == "9:16"),
             ),
             InlineKeyboardButton(
-                text=STICKER_DIM_16_9,
-                callback_data=f"dim_ratio:16_9|{owner_id}|{mode_key}",
+                text=dim_16_9,
+                callback_data=f"{prefix}_dim_ratio:16_9|{owner_id}|{mode_key}",
                 style=_style(crop_ratio == "16:9"),
             ),
         ],
-        [InlineKeyboardButton(text=LANG_BACK, callback_data=f"sticker_menu|{owner_id}|{mode_key}", style="success")],
+        [InlineKeyboardButton(text=LANG_BACK, callback_data=f"{prefix}_menu|{owner_id}|{mode_key}", style="success")],
     ])
 
 
-def build_lang_markup(lang_active: bool, current_code: str, owner_id: int, mode_key: str) -> InlineKeyboardMarkup:
+def build_animation_markup(settings, owner_id, mode_key, is_active) -> InlineKeyboardMarkup:
+    return _feature_markup(settings, owner_id, mode_key, is_active, "animation")
+
+
+def build_animation_dimensions_markup(settings, owner_id, mode_key) -> InlineKeyboardMarkup:
+    return _feature_dimensions_markup(settings, owner_id, mode_key, "animation")
+
+
+def build_note_markup(settings, owner_id, mode_key, is_active) -> InlineKeyboardMarkup:
+    return _feature_markup(settings, owner_id, mode_key, is_active, "note")
+
+
+def build_note_dimensions_markup(settings, owner_id, mode_key) -> InlineKeyboardMarkup:
+    return _feature_dimensions_markup(settings, owner_id, mode_key, "note")
+
+
+def build_lang_markup(lang_active, current_code, owner_id, mode_key) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [_toggle_button(LANG_DISABLE, LANG_ENABLE, "lang", lang_active, owner_id, mode_key)],
         [
