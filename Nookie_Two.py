@@ -2,8 +2,7 @@ import logging
 
 from aiogram.types import CallbackQuery
 
-from Reply import ANIMATION_MSG, LANG_MSG, MODE_MSG, NOTE_MSG
-from Nookie import _deny, _parse_callback
+from Reply import ANIMATION_MSG, LANG_MSG, MODE_DENIED, MODE_MSG, NOTE_MSG
 from bToN import (
     build_animation_dimensions_markup,
     build_animation_markup,
@@ -20,6 +19,24 @@ _FEATURE_BUILDERS = {
     "animation": (build_animation_markup, build_animation_dimensions_markup, ANIMATION_MSG),
     "note": (build_note_markup, build_note_dimensions_markup, NOTE_MSG),
 }
+
+
+def parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
+    if not data or "|" not in data:
+        return None
+    head, owner_part, mode_key = data.split("|", 2)
+    if ":" in head:
+        action, field = head.split(":", 1)
+    else:
+        action, field = head, None
+    return action, field, int(owner_part), mode_key
+
+
+async def deny(callback, user_id: int, owner_id: int) -> bool:
+    if user_id != owner_id:
+        await callback.answer(MODE_DENIED, show_alert=True)
+        return True
+    return False
 
 
 async def _apply_toggle(modes, field: str, mode_key: str) -> str:
@@ -116,12 +133,12 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
     if callback.message.chat.type == "channel":
         await callback.answer()
         return
-    parsed = _parse_callback(callback.data)
+    parsed = parse_callback(callback.data)
     if not parsed:
         return
     action, field, owner_id, mode_key = parsed
     user_id = callback.from_user.id
-    if await _deny(callback, user_id, owner_id):
+    if await deny(callback, user_id, owner_id):
         return
     is_private = callback.message.chat.type == "private"
 

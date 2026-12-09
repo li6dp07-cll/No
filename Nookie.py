@@ -11,7 +11,6 @@ from Reply import (
     BUTTON_NAMES,
     EDIT_KEYWORDS,
     MODE_ANIMATION,
-    MODE_DENIED,
     MODE_MSG,
     MODE_NOTE,
     MODE_VOICE,
@@ -27,30 +26,12 @@ log = logging.getLogger("voicebot")
 URL_RE = re.compile(r"https?://\S+")
 
 
-def _parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
-    if not data or "|" not in data:
-        return None
-    head, owner_part, mode_key = data.split("|", 2)
-    if ":" in head:
-        action, field = head.split(":", 1)
-    else:
-        action, field = head, None
-    return action, field, int(owner_part), mode_key
-
-
 async def _random_markup(btn_cycle, chat_id: int):
     total = len(BUTTON_NAMES)
     index = await btn_cycle.get_index(chat_id)
     markup = build_specific_markup(index)
     await btn_cycle.advance(chat_id, total)
     return markup
-
-
-async def _deny(callback, user_id: int, owner_id: int) -> bool:
-    if user_id != owner_id:
-        await callback.answer(MODE_DENIED, show_alert=True)
-        return True
-    return False
 
 
 async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache) -> None:
