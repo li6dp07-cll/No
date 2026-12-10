@@ -4,6 +4,8 @@ import os
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import (
+    ANIMATION_CROP_BOTTOM,
+    ANIMATION_CROP_TOP,
     ANIMATION_DIMENSIONS,
     ANIMATION_DIM_9_16,
     ANIMATION_DIM_16_9,
@@ -16,6 +18,8 @@ from Reply import (
     BUTTON_NAMES,
     DEFAULT_SEND_DOCUMENT,
     DEFAULT_SEND_VIDEO,
+    INTRUDER_ALLOW,
+    INTRUDER_DENY,
     LANG_BACK,
     LANG_DISABLE,
     LANG_ENABLE,
@@ -26,6 +30,9 @@ from Reply import (
     MODE_LANG,
     MODE_NOTE,
     MODE_VOICE,
+    NOTE_CROP_ALT,
+    NOTE_CROP_BOTTOM,
+    NOTE_CROP_TOP,
     NOTE_DIMENSIONS,
     NOTE_DIM_9_16,
     NOTE_DIM_16_9,
@@ -102,6 +109,20 @@ def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
     return build_markup(name, user_id, style)
 
 
+def build_intruder_markup(target_id: int, mode_key: str) -> InlineKeyboardMarkup:
+    allow = InlineKeyboardButton(
+        text=INTRUDER_ALLOW,
+        callback_data=f"intruder:allow:{target_id}|{mode_key}",
+        style="primary",
+    )
+    deny = InlineKeyboardButton(
+        text=INTRUDER_DENY,
+        callback_data=f"intruder:deny:{target_id}|{mode_key}",
+        style="danger",
+    )
+    return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
+
+
 def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private) -> InlineKeyboardMarkup:
     buttons = {
         "voice": InlineKeyboardButton(
@@ -162,7 +183,7 @@ def build_default_markup(settings, owner_id, mode_key, is_active) -> InlineKeybo
 
 def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKeyboardMarkup:
     enable_label, disable_label, landscape_label, portrait_label, double_rotate_label, flip_label, dimensions_label, _, _ = _FEATURE_LABELS[prefix]
-    return InlineKeyboardMarkup(inline_keyboard=[
+    rows = [
         [InlineKeyboardButton(
             text=dimensions_label,
             callback_data=f"{prefix}_dimensions_menu|{owner_id}|{mode_key}",
@@ -193,14 +214,35 @@ def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKe
                 style=_style(settings["flip_left"]),
             ),
         ],
-        [InlineKeyboardButton(text=LANG_BACK, callback_data=f"back:{prefix}|{owner_id}|{mode_key}", style="success")],
-    ])
+    ]
+    if prefix == "note":
+        crop_pos = settings.get("crop_pos", "center")
+        crop_alt = settings.get("crop_alt", False)
+        rows.append([
+            InlineKeyboardButton(
+                text=NOTE_CROP_TOP,
+                callback_data=f"note_crop:top|{owner_id}|{mode_key}",
+                style=_style(crop_pos == "top"),
+            ),
+            InlineKeyboardButton(
+                text=NOTE_CROP_ALT,
+                callback_data=f"note_alt|{owner_id}|{mode_key}",
+                style=_style(crop_alt),
+            ),
+            InlineKeyboardButton(
+                text=NOTE_CROP_BOTTOM,
+                callback_data=f"note_crop:bottom|{owner_id}|{mode_key}",
+                style=_style(crop_pos == "bottom"),
+            ),
+        ])
+    rows.append([InlineKeyboardButton(text=LANG_BACK, callback_data=f"back:{prefix}|{owner_id}|{mode_key}", style="success")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _feature_dimensions_markup(settings, owner_id, mode_key, prefix) -> InlineKeyboardMarkup:
     *_, dim_9_16, dim_16_9 = _FEATURE_LABELS[prefix]
     crop_ratio = settings.get("crop_ratio", "none")
-    return InlineKeyboardMarkup(inline_keyboard=[
+    rows = [
         [
             InlineKeyboardButton(
                 text=dim_9_16,
@@ -213,8 +255,23 @@ def _feature_dimensions_markup(settings, owner_id, mode_key, prefix) -> InlineKe
                 style=_style(crop_ratio == "16:9"),
             ),
         ],
-        [InlineKeyboardButton(text=LANG_BACK, callback_data=f"{prefix}_menu|{owner_id}|{mode_key}", style="success")],
-    ])
+    ]
+    if prefix == "animation":
+        crop_pos = settings.get("crop_pos", "center")
+        rows.append([
+            InlineKeyboardButton(
+                text=ANIMATION_CROP_TOP,
+                callback_data=f"animation_crop:top|{owner_id}|{mode_key}",
+                style=_style(crop_pos == "top"),
+            ),
+            InlineKeyboardButton(
+                text=ANIMATION_CROP_BOTTOM,
+                callback_data=f"animation_crop:bottom|{owner_id}|{mode_key}",
+                style=_style(crop_pos == "bottom"),
+            ),
+        ])
+    rows.append([InlineKeyboardButton(text=LANG_BACK, callback_data=f"{prefix}_menu|{owner_id}|{mode_key}", style="success")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_animation_markup(settings, owner_id, mode_key, is_active) -> InlineKeyboardMarkup:

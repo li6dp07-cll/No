@@ -7,7 +7,7 @@ from aiogram.fsm.storage.redis import RedisStorage
 from aiogram.types import Message
 
 log = logging.getLogger("voicebot")
-MAX_CONCURRENT = 3
+MAX_CONCURRENT = 2
 MAX_WAITING = 3
 CACHE_PREFIX = "voice:"
 FILE_ID_TTL = 60 * 60 * 24 * 30
@@ -23,9 +23,7 @@ async def safe_delete(message: Message) -> None:
 def get_mode_key(message: Message) -> tuple[int, int, str]:
     chat_id = message.chat.id
     user_id = message.from_user.id if message.from_user else 0
-    thread_id = message.message_thread_id
-    mode_key = f"{chat_id}:{thread_id}" if thread_id else str(chat_id)
-    return chat_id, user_id, mode_key
+    return chat_id, user_id, str(chat_id)
 
 
 def _hash_key(value: str) -> str:
@@ -34,7 +32,7 @@ def _hash_key(value: str) -> str:
 
 class ChatQueue:
     def __init__(self) -> None:
-        self._slots: dict[int, asyncio.Queue[None]] = {}
+        self._sems: dict[int, asyncio.Semaphore] = {}
         self._waiting: dict[int, int] = {}
         self._locks: dict[int, asyncio.Lock] = {}
 
@@ -43,35 +41,50 @@ class ChatQueue:
             self._locks[chat_id] = asyncio.Lock()
         return self._locks[chat_id]
 
-    def _queue(self, chat_id: int) -> asyncio.Queue[None]:
-        if chat_id not in self._slots:
-            queue: asyncio.Queue[None] = asyncio.Queue()
-            for _ in range(MAX_CONCURRENT):
-                queue.put_nowait(None)
-            self._slots[chat_id] = queue
-        return self._slots[chat_id]
+    def _sem(self, chat_id: int) -> asyncio.Semaphore:
+        if chat_id not in self._sems:
+            self._sems[chat_id] = asyncio.Semaphore(MAX_CONCURRENT)
+        return self._sems[chat_id]
 
     async def acquire(self, chat_id: int) -> tuple[bool, bool]:
-        async with self._lock(chat_id):
-            queue = self._queue(chat_id)
-            if not queue.empty():
-                queue.get_nowait()
-                return True, False
-            if self._waiting.get(chat_id, 0) >= MAX_WAITING:
-                return False, False
-            self._waiting[chat_id] = self._waiting.get(chat_id, 0) + 1
-        try:
-            await queue.get()
-        except asyncio.CancelledError:
+        sem = self._sem(chat_id)
+        if sem.locked():
+            async with self._lock(chat_id):
+                if self._waiting.get(chat_id, 0) >= MAX_WAITING:
+                    return False, False
+                self._waiting[chat_id] = self._waiting.get(chat_id, 0) + 1
+            try:
+                await sem.acquire()
+            except asyncio.CancelledError:
+                async with self._lock(chat_id):
+                    self._waiting[chat_id] = max(0, self._waiting[chat_id] - 1)
+                raise
             async with self._lock(chat_id):
                 self._waiting[chat_id] = max(0, self._waiting[chat_id] - 1)
-            raise
-        async with self._lock(chat_id):
-            self._waiting[chat_id] = max(0, self._waiting[chat_id] - 1)
-        return True, True
+            return True, True
+        await sem.acquire()
+        return True, False
 
-    async def release(self, chat_id: int) -> None:
-        self._queue(chat_id).put_nowait(None)
+    def release(self, chat_id: int) -> None:
+        self._sem(chat_id).release()
+
+
+class FFmpegQueue:
+    def __init__(self) -> None:
+        self._locks: dict[tuple, asyncio.Lock] = {}
+
+    def _lock(self, key: tuple) -> asyncio.Lock:
+        if key not in self._locks:
+            self._locks[key] = asyncio.Lock()
+        return self._locks[key]
+
+    async def acquire(self, key: tuple) -> None:
+        await self._lock(key).acquire()
+
+    def release(self, key: tuple) -> None:
+        lock = self._locks.get(key)
+        if lock and lock.locked():
+            lock.release()
 
 
 class RedisBase:
@@ -198,3 +211,4 @@ def build_btn_cycle(url: str | None) -> ButtonCycleStorage:
 
 
 queue = ChatQueue()
+ffmpeg_queue = FFmpegQueue()

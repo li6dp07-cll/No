@@ -34,14 +34,24 @@ async def _random_markup(btn_cycle, chat_id: int):
     return markup
 
 
-async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache) -> None:
+async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids) -> None:
     if message.chat.type == "channel":
         return
+
+    is_private = message.chat.type == "private"
+    target_id = message.from_user.id if is_private and message.from_user else message.chat.id
+    permitted = target_id in admin_ids or await allowed.is_allowed(target_id)
+
+    if not permitted:
+        if not await pending.recently_notified(target_id):
+            await pending.mark(target_id)
+            await Nookie_Two.notify_intruder(bot, message, target_id, admin_ids)
+        return
+
     if not message.text:
         return
     text = message.text.strip()
     chat_id, user_id, mode_key = get_mode_key(message)
-    is_private = message.chat.type == "private"
 
     if await handle_pending_edit(message, bot, file_cache):
         return
@@ -88,23 +98,23 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
         await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(btn_cycle, chat_id))
 
 
-def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache):
+def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids):
     async def on_message(message, bot):
         return await handle_message(
             message, bot, counter, modes, adt, lang, lang_code,
-            btn_cycle, animation, note, default, file_cache,
+            btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids,
         )
 
     async def on_callback(callback):
         return await Nookie_Two.handle_callback(
             callback, modes, adt, lang, lang_code,
-            animation, note, default,
+            animation, note, default, allowed, admin_ids,
         )
 
     return on_message, on_callback
 
 
-def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache):
-    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache)
+def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids):
+    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids)
     dispatcher.message.register(handler, F.text)
     dispatcher.callback_query.register(callback)

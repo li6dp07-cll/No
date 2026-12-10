@@ -10,6 +10,7 @@ from Reply import EDIT_FAIL_MSG, EDIT_SEPARATOR_MSG
 from cAsh import safe_delete
 from cAsh_Two import FileIdCache
 from FFMpe import _trim
+from MesSA import run_ffmpeg_op
 from TrANs import cleanup, user_dir
 
 log = logging.getLogger("voicebot")
@@ -165,7 +166,7 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
 
         forced = _FORCED_EXT.get(media_type, src_ext)
         out_path = os.path.join(workdir, f"{base}{forced}")
-        success = await _trim(in_path, out_path, start_value, end_value)
+        success = await run_ffmpeg_op(message, _trim, in_path, out_path, start_value, end_value)
         if success:
             sent = await _send_file(message, media_type, out_path)
             await file_cache.set_by_source(file_id, action, detail, _file_id_of(sent, media_type))

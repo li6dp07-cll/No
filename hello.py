@@ -17,10 +17,12 @@ from cAsh import (
     build_storage,
 )
 from cAsh_Two import (
+    build_allowed,
     build_animation,
     build_default,
     build_file_cache,
     build_note,
+    build_pending,
 )
 from Reply import BOOT_TEXT
 
@@ -46,6 +48,7 @@ async def send_boot_notice(bot: Bot) -> None:
 async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
+    admin_ids = parse_ids(BOT_NOTICE)
     Nookie.register(
         dispatcher,
         build_counter(REDIS_URL),
@@ -58,6 +61,9 @@ async def main() -> None:
         build_note(REDIS_URL),
         build_default(REDIS_URL),
         build_file_cache(REDIS_URL),
+        build_allowed(REDIS_URL),
+        build_pending(REDIS_URL),
+        admin_ids,
     )
     await send_boot_notice(bot)
     await dispatcher.start_polling(bot, drop_pending_updates=True)

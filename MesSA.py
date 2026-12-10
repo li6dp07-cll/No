@@ -6,7 +6,7 @@ from aiogram import Bot
 from aiogram.types import FSInputFile, Message
 
 from Reply import LINK_FAIL_TEXT, LOADING_TEXT, WAIT_TEXT
-from cAsh import get_mode_key, queue, safe_delete
+from cAsh import ffmpeg_queue, get_mode_key, queue, safe_delete
 from cAsh_Two import AnimationSettings, DefaultSettings, FileIdCache, NoteSettings
 from FFMpe import to_animation, to_note_trim, to_voice
 from TrANs import cleanup, make_name, user_dir
@@ -27,6 +27,21 @@ async def check_is_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
         return member.status in ("administrator", "creator")
     except Exception:
         return False
+
+
+def ffmpeg_key(message):
+    if message.chat.type == "private":
+        return ("private", message.from_user.id if message.from_user else 0)
+    return ("group", message.chat.id)
+
+
+async def run_ffmpeg_op(message, func, *args, **kwargs):
+    key = ffmpeg_key(message)
+    await ffmpeg_queue.acquire(key)
+    try:
+        return await func(*args, **kwargs)
+    finally:
+        ffmpeg_queue.release(key)
 
 
 async def send_cached(file_id: str, message: Message, mode: str) -> bool:
@@ -93,7 +108,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
         if mode == "voice":
             _, in_path = await download(entry_url, base)
             out_path = os.path.join(workdir, "voice.ogg")
-            if await to_voice(in_path, out_path) and os.path.exists(out_path):
+            if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path):
                 sent = await message.reply_voice(FSInputFile(out_path))
                 await file_cache.set(entry_url, mode, sent.voice.file_id, None)
                 return True
@@ -102,7 +117,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
         if mode == "note":
             _, in_path = await download_merge(entry_url, base)
             out_path = os.path.join(workdir, "note.mp4")
-            if await to_note_trim(in_path, out_path, "0", None, cache_settings):
+            if await run_ffmpeg_op(message, to_note_trim, in_path, out_path, "0", None, cache_settings):
                 sent = await message.reply_video_note(FSInputFile(out_path))
                 await file_cache.set(entry_url, mode, sent.video_note.file_id, cache_settings)
                 return True
@@ -111,7 +126,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
         if mode == "animation":
             _, in_path = await download_merge(entry_url, base)
             out_path = os.path.join(workdir, "animation.mp4")
-            if await to_animation(in_path, out_path, cache_settings) and os.path.exists(out_path):
+            if await run_ffmpeg_op(message, to_animation, in_path, out_path, cache_settings) and os.path.exists(out_path):
                 sent = await message.reply_animation(FSInputFile(out_path))
                 await file_cache.set(entry_url, mode, sent.animation.file_id, cache_settings)
                 return True

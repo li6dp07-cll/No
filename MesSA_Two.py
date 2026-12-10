@@ -21,7 +21,7 @@ from Reply import (
     TARGET_NOTE,
     TARGET_VOICE,
 )
-from MesSA import check_is_admin
+from MesSA import check_is_admin, run_ffmpeg_op
 from cAsh import get_mode_key, safe_delete
 from cAsh_Two import AnimationSettings, FileIdCache, NoteSettings
 from FFMpe import to_animation, to_note_trim, to_voice
@@ -115,21 +115,21 @@ async def handle_media_request(message: Message, bot: Bot, text: str, animation:
         if is_animation:
             out_path = os.path.join(workdir, f"{base}.mp4")
             settings = await animation.get(mode_key)
-            if await to_animation(in_path, out_path, settings) and os.path.exists(out_path):
+            if await run_ffmpeg_op(message, to_animation, in_path, out_path, settings) and os.path.exists(out_path):
                 await message.reply_animation(FSInputFile(out_path))
             else:
                 await message.reply(LINK_FAIL_TEXT)
         elif is_note:
             out_path = os.path.join(workdir, f"{base}.mp4")
             settings = await note.get(mode_key)
-            if await to_note_trim(in_path, out_path, "0", None, settings):
+            if await run_ffmpeg_op(message, to_note_trim, in_path, out_path, "0", None, settings):
                 sent = await message.reply_video_note(FSInputFile(out_path))
                 await file_cache.set_by_source(media_file_id, f"direct_{text}", detail, sent.video_note.file_id)
             else:
                 await message.reply(LINK_FAIL_TEXT)
         else:
             out_path = os.path.join(workdir, f"{base}.ogg")
-            if await to_voice(in_path, out_path) and os.path.exists(out_path):
+            if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path):
                 sent = await message.reply_voice(FSInputFile(out_path))
                 await file_cache.set_by_source(media_file_id, f"direct_{text}", detail, sent.voice.file_id)
             else:

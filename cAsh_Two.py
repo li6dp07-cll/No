@@ -11,43 +11,49 @@ def _encode_flags(settings: dict) -> str:
         "1" if settings.get("double_rotate") else "0",
         settings.get("crop_ratio", "none"),
         settings.get("crop_type", "none"),
+        settings.get("crop_pos", "center"),
+        "1" if settings.get("crop_alt") else "0",
     ])
 
 
 def _decode_flags(value: str) -> dict:
     parts = value.split(",")
-    if len(parts) == 6:
-        return {
-            "enabled": parts[0] == "1",
-            "landscape": parts[1] == "1",
-            "portrait": parts[2] == "1",
-            "flip_left": parts[3] == "1",
-            "flip_right": parts[4] == "1",
-            "double_rotate": False,
-            "crop_ratio": parts[5] if parts[5] != "none" else "none",
-            "crop_type": "none",
-        }
-    if len(parts) == 7:
-        return {
-            "enabled": parts[0] == "1",
-            "landscape": parts[1] == "1",
-            "portrait": parts[2] == "1",
-            "flip_left": parts[3] == "1",
-            "flip_right": parts[4] == "1",
-            "double_rotate": False,
-            "crop_ratio": parts[5] if parts[5] != "none" else "none",
-            "crop_type": parts[6] if parts[6] != "none" else "none",
-        }
-    return {
+    base = {
+        "enabled": False,
+        "landscape": False,
+        "portrait": False,
+        "flip_left": False,
+        "flip_right": False,
+        "double_rotate": False,
+        "crop_ratio": "none",
+        "crop_type": "none",
+        "crop_pos": "center",
+        "crop_alt": False,
+    }
+    if len(parts) < 6:
+        return base
+    base.update({
         "enabled": parts[0] == "1",
         "landscape": parts[1] == "1",
         "portrait": parts[2] == "1",
         "flip_left": parts[3] == "1",
         "flip_right": parts[4] == "1",
-        "double_rotate": parts[5] == "1" if len(parts) > 5 else False,
-        "crop_ratio": parts[6] if len(parts) > 6 and parts[6] != "none" else "none",
-        "crop_type": parts[7] if len(parts) > 7 and parts[7] != "none" else "none",
-    }
+    })
+    if len(parts) >= 8:
+        base["double_rotate"] = parts[5] == "1"
+        base["crop_ratio"] = parts[6] if parts[6] != "none" else "none"
+        base["crop_type"] = parts[7] if parts[7] != "none" else "none"
+        if len(parts) >= 9:
+            pos = parts[8]
+            base["crop_pos"] = pos if pos in ("center", "top", "bottom") else "center"
+        if len(parts) >= 10:
+            base["crop_alt"] = parts[9] == "1"
+    elif len(parts) == 7:
+        base["crop_ratio"] = parts[5] if parts[5] != "none" else "none"
+        base["crop_type"] = parts[6] if parts[6] != "none" else "none"
+    else:
+        base["crop_ratio"] = parts[5] if parts[5] != "none" else "none"
+    return base
 
 
 def _default_flags() -> dict:
@@ -60,6 +66,8 @@ def _default_flags() -> dict:
         "double_rotate": False,
         "crop_ratio": "none",
         "crop_type": "none",
+        "crop_pos": "center",
+        "crop_alt": False,
     }
 
 
@@ -110,6 +118,11 @@ class FileIdCache(RedisBase):
             ]
             parts.append(settings.get("crop_ratio", "none"))
             parts.append(settings.get("crop_type", "none"))
+            if mode == "note":
+                parts.append(settings.get("crop_pos", "center"))
+                parts.append("1" if settings.get("crop_alt") else "0")
+            elif mode == "animation":
+                parts.append(settings.get("crop_pos", "center"))
             return f"{mode}:{'_'.join(parts)}"
         if mode == "default" and settings:
             return f"default:{settings.get('send_as', 'document')}"
@@ -142,6 +155,22 @@ class FileIdCache(RedisBase):
         await self._del(self.source_key(source_file_id, action, detail))
 
 
+class AllowedStorage(RedisBase):
+    async def is_allowed(self, target_id: int) -> bool:
+        return await self._get(CACHE_PREFIX + f"allow:{target_id}") == "1"
+
+    async def allow(self, target_id: int) -> None:
+        await self._set(CACHE_PREFIX + f"allow:{target_id}", "1")
+
+
+class PendingStorage(RedisBase):
+    async def recently_notified(self, target_id: int) -> bool:
+        return await self._get(CACHE_PREFIX + f"pending:{target_id}") is not None
+
+    async def mark(self, target_id: int) -> None:
+        await self._set(CACHE_PREFIX + f"pending:{target_id}", "1", ttl=6 * 60 * 60)
+
+
 def build_animation(url: str | None) -> AnimationSettings:
     return _build(AnimationSettings, url)
 
@@ -156,3 +185,11 @@ def build_default(url: str | None) -> DefaultSettings:
 
 def build_file_cache(url: str | None) -> FileIdCache:
     return _build(FileIdCache, url)
+
+
+def build_allowed(url: str | None) -> AllowedStorage:
+    return _build(AllowedStorage, url)
+
+
+def build_pending(url: str | None) -> PendingStorage:
+    return _build(PendingStorage, url)
