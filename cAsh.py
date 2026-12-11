@@ -10,7 +10,7 @@ log = logging.getLogger("voicebot")
 MAX_CONCURRENT = 2
 MAX_WAITING = 3
 CACHE_PREFIX = "voice:"
-FILE_ID_TTL = 60 * 60 * 24 * 30
+FILE_ID_TTL = None
 PENDING_MESSAGES: dict[int, object] = {}
 
 

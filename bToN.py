@@ -19,6 +19,7 @@ from Reply import (
     MODE_LANG,
     MODE_NOTE,
     MODE_VOICE,
+    RESTRICT_TOGGLE,
 )
 
 log = logging.getLogger("voicebot")
@@ -85,7 +86,7 @@ def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
 
 
-def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private) -> InlineKeyboardMarkup:
+def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private, restrict_active=False) -> InlineKeyboardMarkup:
     buttons = {
         "voice": InlineKeyboardButton(
             text=MODE_VOICE,
@@ -118,6 +119,14 @@ def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private)
                 text=MODE_LANG,
                 callback_data=f"lang|{owner_id}|{mode_key}",
                 style=_style(lang_active),
+            )
+        ])
+    else:
+        rows.append([
+            InlineKeyboardButton(
+                text=RESTRICT_TOGGLE,
+                callback_data=f"restrict_toggle|{owner_id}|{mode_key}",
+                style=_style(restrict_active),
             )
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)

@@ -23,6 +23,7 @@ from cAsh_Two import (
     build_file_cache,
     build_note,
     build_pending,
+    build_restrict,
 )
 from Reply import BOOT_TEXT
 
@@ -63,6 +64,7 @@ async def main() -> None:
         build_file_cache(REDIS_URL),
         build_allowed(REDIS_URL),
         build_pending(REDIS_URL),
+        build_restrict(REDIS_URL),
         admin_ids,
     )
     await send_boot_notice(bot)

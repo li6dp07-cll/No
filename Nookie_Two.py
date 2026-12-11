@@ -43,13 +43,6 @@ def parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
     return action, field, int(owner_part), mode_key
 
 
-async def deny(callback, user_id: int, owner_id: int) -> bool:
-    if user_id != owner_id:
-        await callback.answer(MODE_DENIED, show_alert=True)
-        return True
-    return False
-
-
 async def _handle_intruder(callback, data: str, allowed, admin_ids, pending_message_fn) -> bool:
     parts = data.split(":")
     if len(parts) != 3:
@@ -195,7 +188,18 @@ async def _handle_dimensions(callback, action, field, owner_id, mode_key, animat
     await callback.message.edit_reply_markup(reply_markup=dims_builder(settings, owner_id, mode_key))
 
 
-async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, admin_ids, counter, btn_cycle, file_cache, pending, handle_message_fn) -> None:
+async def _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict):
+    current = await restrict.is_restricted(mode_key)
+    await restrict.set_restricted(mode_key, not current)
+    active = not current
+    markup = build_mode_markup(
+        await modes.get(mode_key), await lang.get(mode_key),
+        owner_id, mode_key, False, active,
+    )
+    await callback.message.edit_reply_markup(reply_markup=markup)
+
+
+async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, restrict, admin_ids, counter, btn_cycle, file_cache, pending, handle_message_fn) -> None:
     if callback.message.chat.type == "channel":
         await callback.answer()
         return
@@ -206,7 +210,7 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
         async def _pending_fn(pending_message):
             await handle_message_fn(
                 pending_message, callback.bot, counter, modes, adt, lang, lang_code,
-                btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids,
+                btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids,
             )
 
         await _handle_intruder(callback, data, allowed, admin_ids, _pending_fn)
@@ -214,23 +218,32 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
 
     parsed = parse_callback(data)
     if not parsed:
+        await callback.answer()
         return
     action, field, owner_id, mode_key = parsed
     user_id = callback.from_user.id
     is_private = callback.message.chat.type == "private"
 
-    if await deny(callback, user_id, owner_id):
+    if not is_private and user_id != owner_id:
+        await callback.answer(MODE_DENIED, show_alert=True)
         return
 
     if action in ("lang", "setlang") and not is_private:
         await callback.answer()
         return
 
-    if action == "toggle_state":
+    if action == "restrict_toggle":
+        await _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict)
+
+    elif action == "toggle_state":
         await _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default)
 
     elif action == "back":
-        mode_markup = build_mode_markup(await modes.get(mode_key), await lang.get(mode_key), owner_id, mode_key, is_private)
+        restrict_active = (not is_private) and await restrict.is_restricted(mode_key)
+        mode_markup = build_mode_markup(
+            await modes.get(mode_key), await lang.get(mode_key),
+            owner_id, mode_key, is_private, restrict_active,
+        )
         if field == "default":
             await callback.message.edit_reply_markup(reply_markup=mode_markup)
             await callback.answer()
@@ -239,8 +252,9 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
 
     elif action == "toggle":
         new_mode = await _apply_toggle(modes, field, mode_key)
+        restrict_active = (not is_private) and await restrict.is_restricted(mode_key)
         await callback.message.edit_reply_markup(
-            reply_markup=build_mode_markup(new_mode, await lang.get(mode_key), owner_id, mode_key, is_private)
+            reply_markup=build_mode_markup(new_mode, await lang.get(mode_key), owner_id, mode_key, is_private, restrict_active)
         )
 
     elif action in ("default_menu", "default_set"):

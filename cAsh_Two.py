@@ -171,6 +171,14 @@ class PendingStorage(RedisBase):
         await self._set(CACHE_PREFIX + f"pending:{target_id}", "1", ttl=6 * 60 * 60)
 
 
+class RestrictStorage(RedisBase):
+    async def is_restricted(self, mode_key: str) -> bool:
+        return await self._get(CACHE_PREFIX + f"restrict:{mode_key}") == "1"
+
+    async def set_restricted(self, mode_key: str, active: bool) -> None:
+        await self._set(CACHE_PREFIX + f"restrict:{mode_key}", "1" if active else "0")
+
+
 def build_animation(url: str | None) -> AnimationSettings:
     return _build(AnimationSettings, url)
 
@@ -193,3 +201,7 @@ def build_allowed(url: str | None) -> AllowedStorage:
 
 def build_pending(url: str | None) -> PendingStorage:
     return _build(PendingStorage, url)
+
+
+def build_restrict(url: str | None) -> RestrictStorage:
+    return _build(RestrictStorage, url)
