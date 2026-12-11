@@ -44,7 +44,6 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     if not admin_ids:
         return
     owner_id = admin_ids[0]
-    mode_key = str(message.chat.id)
     if message.chat.type == "private":
         word = random.choice(INTRUDER_PRIVATE_WORDS)
         body = INTRUDER_PRIVATE_MSG.format(word)
@@ -53,7 +52,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
             await bot.send_message(
                 owner_id,
                 text,
-                reply_markup=build_intruder_markup(target_id, mode_key),
+                reply_markup=build_intruder_markup(target_id),
                 parse_mode="HTML",
                 disable_web_page_preview=True,
             )
@@ -65,7 +64,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     await bot.send_message(
         owner_id,
         text,
-        reply_markup=build_intruder_markup(target_id, mode_key),
+        reply_markup=build_intruder_markup(target_id),
         parse_mode="HTML",
         disable_web_page_preview=True,
     )

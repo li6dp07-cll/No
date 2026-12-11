@@ -13,7 +13,6 @@ from Reply import (
 )
 from bToN import (
     build_default_markup,
-    build_intruder_markup,
     build_lang_markup,
     build_mode_markup,
 )
@@ -49,6 +48,34 @@ async def deny(callback, user_id: int, owner_id: int) -> bool:
         await callback.answer(MODE_DENIED, show_alert=True)
         return True
     return False
+
+
+async def _handle_intruder(callback, data: str, allowed, admin_ids, pending_message_fn) -> bool:
+    parts = data.split(":")
+    if len(parts) != 3:
+        await callback.answer()
+        return True
+    sub, target_raw = parts[1], parts[2]
+    try:
+        target_id = int(target_raw)
+    except ValueError:
+        await callback.answer()
+        return True
+    user_id = callback.from_user.id
+    if user_id not in admin_ids:
+        await callback.answer(MODE_DENIED, show_alert=True)
+        return True
+    if sub == "allow":
+        await allowed.allow(target_id)
+        await callback.message.edit_text(INTRUDER_ALLOWED)
+        pending_message = PENDING_MESSAGES.pop(target_id, None)
+        await callback.answer()
+        if pending_message:
+            await pending_message_fn(pending_message)
+    else:
+        await callback.message.edit_text(INTRUDER_DENIED)
+        await callback.answer()
+    return True
 
 
 async def _apply_toggle(modes, field: str, mode_key: str) -> str:
@@ -168,42 +195,29 @@ async def _handle_dimensions(callback, action, field, owner_id, mode_key, animat
     await callback.message.edit_reply_markup(reply_markup=dims_builder(settings, owner_id, mode_key))
 
 
-async def _handle_intruder(callback, field, allowed):
-    sub, target_raw = field.split(":", 1)
-    target_id = int(target_raw)
-    if sub == "allow":
-        await allowed.allow(target_id)
-        await callback.message.edit_text(INTRUDER_ALLOWED)
-        return target_id
-    await callback.message.edit_text(INTRUDER_DENIED)
-    return None
-
-
 async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, admin_ids, counter, btn_cycle, file_cache, pending, handle_message_fn) -> None:
     if callback.message.chat.type == "channel":
         await callback.answer()
         return
-    parsed = parse_callback(callback.data)
+
+    data = callback.data or ""
+    if data.startswith("intruder:"):
+
+        async def _pending_fn(pending_message):
+            await handle_message_fn(
+                pending_message, callback.bot, counter, modes, adt, lang, lang_code,
+                btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids,
+            )
+
+        await _handle_intruder(callback, data, allowed, admin_ids, _pending_fn)
+        return
+
+    parsed = parse_callback(data)
     if not parsed:
         return
     action, field, owner_id, mode_key = parsed
     user_id = callback.from_user.id
     is_private = callback.message.chat.type == "private"
-
-    if action == "intruder":
-        if user_id not in admin_ids:
-            await callback.answer(MODE_DENIED, show_alert=True)
-            return
-        target_id = await _handle_intruder(callback, field, allowed)
-        await callback.answer()
-        if target_id is not None:
-            pending_message = PENDING_MESSAGES.pop(target_id, None)
-            if pending_message:
-                await handle_message_fn(
-                    pending_message, callback.bot, counter, modes, adt, lang, lang_code,
-                    btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids,
-                )
-        return
 
     if await deny(callback, user_id, owner_id):
         return

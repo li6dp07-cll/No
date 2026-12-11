@@ -71,15 +71,15 @@ def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
     return build_markup(name, user_id, style)
 
 
-def build_intruder_markup(target_id: int, mode_key: str) -> InlineKeyboardMarkup:
+def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
     allow = InlineKeyboardButton(
         text=INTRUDER_ALLOW,
-        callback_data=f"intruder:allow:{target_id}|{mode_key}",
+        callback_data=f"intruder:allow:{target_id}",
         style="primary",
     )
     deny = InlineKeyboardButton(
         text=INTRUDER_DENY,
-        callback_data=f"intruder:deny:{target_id}|{mode_key}",
+        callback_data=f"intruder:deny:{target_id}",
         style="danger",
     )
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
