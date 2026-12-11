@@ -1,4 +1,6 @@
+import html
 import logging
+import random
 import re
 
 from aiogram import F
@@ -10,15 +12,19 @@ from Reply import (
     BOT_TRIGGER,
     BUTTON_NAMES,
     EDIT_KEYWORDS,
+    INTRUDER_GROUP_MSG,
+    INTRUDER_PRIVATE_MSG,
+    INTRUDER_PRIVATE_WORDS,
     MODE_ANIMATION,
     MODE_MSG,
     MODE_NOTE,
     MODE_VOICE,
     RANDOM_REPLIES,
 )
-from bToN import build_mode_markup, build_specific_markup
-from cAsh import get_mode_key
-from ediT import handle_pending_edit, set_edit_state
+from bToN import build_intruder_markup, build_mode_markup, build_specific_markup
+from cAsh import PENDING_MESSAGES, get_mode_key
+from ediT import set_edit_state
+from ediT_Two import handle_pending_edit
 from MesSA import process_url
 from MesSA_Two import handle_admin_logic, handle_media_request, handle_translation_logic
 
@@ -34,6 +40,37 @@ async def _random_markup(btn_cycle, chat_id: int):
     return markup
 
 
+async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) -> None:
+    if not admin_ids:
+        return
+    owner_id = admin_ids[0]
+    mode_key = str(message.chat.id)
+    if message.chat.type == "private":
+        word = random.choice(INTRUDER_PRIVATE_WORDS)
+        body = INTRUDER_PRIVATE_MSG.format(word)
+        text = f'<a href="tg://user?id={target_id}">{body}</a>'
+        try:
+            await bot.send_message(
+                owner_id,
+                text,
+                reply_markup=build_intruder_markup(target_id, mode_key),
+                parse_mode="HTML",
+                disable_web_page_preview=True,
+            )
+            return
+        except Exception:
+            pass
+    chat_title = html.escape(message.chat.title or str(message.chat.id))
+    text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{chat_title}</tg-spoiler>")
+    await bot.send_message(
+        owner_id,
+        text,
+        reply_markup=build_intruder_markup(target_id, mode_key),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
 async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids) -> None:
     if message.chat.type == "channel":
         return
@@ -43,9 +80,10 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
     permitted = target_id in admin_ids or await allowed.is_allowed(target_id)
 
     if not permitted:
+        PENDING_MESSAGES[target_id] = message
         if not await pending.recently_notified(target_id):
             await pending.mark(target_id)
-            await Nookie_Two.notify_intruder(bot, message, target_id, admin_ids)
+            await notify_intruder(bot, message, target_id, admin_ids)
         return
 
     if not message.text:
@@ -109,6 +147,7 @@ def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, not
         return await Nookie_Two.handle_callback(
             callback, modes, adt, lang, lang_code,
             animation, note, default, allowed, admin_ids,
+            counter, btn_cycle, file_cache, pending, handle_message,
         )
 
     return on_message, on_callback

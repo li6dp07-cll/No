@@ -1,6 +1,4 @@
-import html
 import logging
-import random
 
 from aiogram.types import CallbackQuery
 
@@ -8,24 +6,24 @@ from Reply import (
     ANIMATION_MSG,
     INTRUDER_ALLOWED,
     INTRUDER_DENIED,
-    INTRUDER_GROUP_MSG,
-    INTRUDER_PRIVATE_MSG,
-    INTRUDER_PRIVATE_WORDS,
     LANG_MSG,
     MODE_DENIED,
     MODE_MSG,
     NOTE_MSG,
 )
 from bToN import (
-    build_animation_dimensions_markup,
-    build_animation_markup,
     build_default_markup,
     build_intruder_markup,
     build_lang_markup,
     build_mode_markup,
+)
+from bToN_Two import (
+    build_animation_dimensions_markup,
+    build_animation_markup,
     build_note_dimensions_markup,
     build_note_markup,
 )
+from cAsh import PENDING_MESSAGES
 
 log = logging.getLogger("voicebot")
 
@@ -51,35 +49,6 @@ async def deny(callback, user_id: int, owner_id: int) -> bool:
         await callback.answer(MODE_DENIED, show_alert=True)
         return True
     return False
-
-
-async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) -> None:
-    if not admin_ids:
-        return
-    owner_id = admin_ids[0]
-    mode_key = str(message.chat.id)
-    if message.chat.type == "private":
-        mention = f'<a href="tg://user?id={target_id}">{target_id}</a>'
-        word = random.choice(INTRUDER_PRIVATE_WORDS)
-        text = f"{mention} {INTRUDER_PRIVATE_MSG.format(word)}"
-        try:
-            await bot.send_message(
-                owner_id,
-                text,
-                reply_markup=build_intruder_markup(target_id, mode_key),
-                parse_mode="HTML",
-            )
-            return
-        except Exception:
-            pass
-    chat_title = html.escape(message.chat.title or str(message.chat.id))
-    text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{chat_title}</tg-spoiler>")
-    await bot.send_message(
-        owner_id,
-        text,
-        reply_markup=build_intruder_markup(target_id, mode_key),
-        parse_mode="HTML",
-    )
 
 
 async def _apply_toggle(modes, field: str, mode_key: str) -> str:
@@ -205,11 +174,12 @@ async def _handle_intruder(callback, field, allowed):
     if sub == "allow":
         await allowed.allow(target_id)
         await callback.message.edit_text(INTRUDER_ALLOWED)
-    else:
-        await callback.message.edit_text(INTRUDER_DENIED)
+        return target_id
+    await callback.message.edit_text(INTRUDER_DENIED)
+    return None
 
 
-async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, admin_ids) -> None:
+async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, admin_ids, counter, btn_cycle, file_cache, pending, handle_message_fn) -> None:
     if callback.message.chat.type == "channel":
         await callback.answer()
         return
@@ -221,14 +191,18 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
     is_private = callback.message.chat.type == "private"
 
     if action == "intruder":
-        if user_id != owner_id:
-            await callback.answer(MODE_DENIED, show_alert=True)
-            return
         if user_id not in admin_ids:
             await callback.answer(MODE_DENIED, show_alert=True)
             return
-        await _handle_intruder(callback, field, allowed)
+        target_id = await _handle_intruder(callback, field, allowed)
         await callback.answer()
+        if target_id is not None:
+            pending_message = PENDING_MESSAGES.pop(target_id, None)
+            if pending_message:
+                await handle_message_fn(
+                    pending_message, callback.bot, counter, modes, adt, lang, lang_code,
+                    btn_cycle, animation, note, default, file_cache, allowed, pending, admin_ids,
+                )
         return
 
     if await deny(callback, user_id, owner_id):

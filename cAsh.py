@@ -11,6 +11,7 @@ MAX_CONCURRENT = 2
 MAX_WAITING = 3
 CACHE_PREFIX = "voice:"
 FILE_ID_TTL = 60 * 60 * 24 * 30
+PENDING_MESSAGES: dict[int, object] = {}
 
 
 async def safe_delete(message: Message) -> None:
