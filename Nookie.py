@@ -40,6 +40,20 @@ async def _random_markup(btn_cycle, chat_id: int):
     return markup
 
 
+async def _group_owner_id(bot, chat_id: int) -> int | None:
+    try:
+        admins = await bot.get_chat_administrators(chat_id)
+    except Exception:
+        return None
+    for member in admins:
+        if member.status == "creator":
+            return member.user.id
+    for member in admins:
+        if member.status == "administrator":
+            return member.user.id
+    return None
+
+
 async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) -> None:
     if not admin_ids:
         return
@@ -60,7 +74,12 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
         except Exception:
             pass
     chat_title = html.escape(message.chat.title or str(message.chat.id))
-    text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{chat_title}</tg-spoiler>")
+    group_owner = await _group_owner_id(bot, message.chat.id)
+    if group_owner:
+        title_html = f'<a href="tg://user?id={group_owner}">{chat_title}</a>'
+    else:
+        title_html = chat_title
+    text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{title_html}</tg-spoiler>")
     await bot.send_message(
         owner_id,
         text,
