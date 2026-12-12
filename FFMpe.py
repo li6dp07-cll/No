@@ -77,7 +77,7 @@ def _optional_filters(settings: dict, is_animation: bool) -> list[str]:
 
 
 def _square_crop(settings: dict) -> str:
-    size = "min(iw,ih)"
+    size = "min(iw\\,ih)"
     pos = settings.get("crop_pos", "center")
     alt = settings.get("crop_alt", False)
     if pos == "top":
