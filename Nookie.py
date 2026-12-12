@@ -16,12 +16,19 @@ from Reply import (
     INTRUDER_PRIVATE_MSG,
     INTRUDER_PRIVATE_WORDS,
     MODE_ANIMATION,
+    MODE_DEFAULT,
+    MODE_LANG,
     MODE_MSG,
     MODE_NOTE,
     MODE_VOICE,
     RANDOM_REPLIES,
 )
 from bToN import build_intruder_markup, build_mode_markup, build_specific_markup
+from bToN_Two import (
+    build_animation_markup,
+    build_note_markup,
+)
+from bToN import build_default_markup, build_lang_markup
 from cAsh import PENDING_MESSAGES, get_mode_key
 from ediT import set_edit_state
 from ediT_Two import handle_pending_edit
@@ -89,6 +96,31 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     )
 
 
+async def _open_section(message, bot, text, user_id, mode_key, modes, adt, animation, note, default, lang, lang_code, is_private):
+    current_mode = await modes.get(mode_key)
+    if text == MODE_ANIMATION:
+        markup = build_animation_markup(
+            await animation.get(mode_key), user_id, mode_key, current_mode == "animation"
+        )
+    elif text == MODE_NOTE:
+        markup = build_note_markup(
+            await note.get(mode_key), user_id, mode_key, current_mode == "note"
+        )
+    elif text == MODE_DEFAULT:
+        markup = build_default_markup(
+            await default.get(mode_key), user_id, mode_key, current_mode == "default"
+        )
+    else:
+        markup = build_lang_markup(
+            await lang.get(mode_key), await lang_code.get(mode_key), user_id, mode_key
+        )
+    sent = await message.reply(MODE_MSG, reply_markup=markup)
+    if not is_private:
+        old_messages = await adt.get_messages(mode_key)
+        old_messages.append(sent.message_id)
+        await adt.save_messages(mode_key, old_messages)
+
+
 async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids) -> None:
     if message.chat.type == "channel":
         return
@@ -148,6 +180,14 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
                 old_messages = await adt.get_messages(mode_key)
                 old_messages.append(sent_message.message_id)
                 await adt.save_messages(mode_key, old_messages)
+            return
+
+    if text in (MODE_ANIMATION, MODE_NOTE, MODE_DEFAULT) or (text == MODE_LANG and is_private):
+        if is_private or await check_is_admin(bot, chat_id, user_id):
+            await _open_section(
+                message, bot, text, user_id, mode_key,
+                modes, adt, animation, note, default, lang, lang_code, is_private,
+            )
             return
 
     if is_private and await lang.get(mode_key):
