@@ -142,17 +142,20 @@ class FileIdCache(RedisBase):
         await self._del(self.key(url, mode, settings))
 
     @staticmethod
-    def source_key(source_file_id: str, action: str, detail: str) -> str:
-        return CACHE_PREFIX + "src_id:" + _hash_key(f"{source_file_id}|{action}|{detail}")
+    def source_key(source_file_id: str, action: str, detail: str, signature: str) -> str:
+        return CACHE_PREFIX + "src_id:" + _hash_key(f"{source_file_id}|{action}|{detail}|{signature}")
 
-    async def get_by_source(self, source_file_id: str, action: str, detail: str) -> str | None:
-        return await self._get(self.source_key(source_file_id, action, detail))
+    async def get_by_source(self, source_file_id: str, action: str, detail: str, settings: dict | None = None, mode: str = "") -> str | None:
+        sig = self._signature(mode, settings) if mode else "plain"
+        return await self._get(self.source_key(source_file_id, action, detail, sig))
 
-    async def set_by_source(self, source_file_id: str, action: str, detail: str, file_id: str) -> None:
-        await self._set(self.source_key(source_file_id, action, detail), file_id, ttl=FILE_ID_TTL)
+    async def set_by_source(self, source_file_id: str, action: str, detail: str, file_id: str, settings: dict | None = None, mode: str = "") -> None:
+        sig = self._signature(mode, settings) if mode else "plain"
+        await self._set(self.source_key(source_file_id, action, detail, sig), file_id, ttl=FILE_ID_TTL)
 
-    async def delete_by_source(self, source_file_id: str, action: str, detail: str) -> None:
-        await self._del(self.source_key(source_file_id, action, detail))
+    async def delete_by_source(self, source_file_id: str, action: str, detail: str, settings: dict | None = None, mode: str = "") -> None:
+        sig = self._signature(mode, settings) if mode else "plain"
+        await self._del(self.source_key(source_file_id, action, detail, sig))
 
 
 class AllowedStorage(RedisBase):
