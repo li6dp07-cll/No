@@ -55,16 +55,16 @@ def _ratio_filter(settings: dict, is_animation: bool) -> str | None:
     except Exception:
         return None
     if ratio_w < ratio_h:
-        return "crop='ih*{}/{}':'ih'".format(ratio_w, ratio_h)
+        return f"crop='ih*{ratio_w}/{ratio_h}':'ih'"
     if not is_animation:
-        return "crop='iw':'iw*{}/{}'".format(ratio_h, ratio_w)
+        return f"crop='iw':'iw*{ratio_h}/{ratio_w}'"
     pos = settings.get("crop_pos", "center")
-    out_h = "iw*{}/{}".format(ratio_h, ratio_w)
+    out_h = f"iw*{ratio_h}/{ratio_w}"
     if pos == "top":
-        return "crop='iw':'{}':'0':'0'".format(out_h)
+        return f"crop='iw':'{out_h}':'0':'0'"
     if pos == "bottom":
-        return "crop='iw':'{}':'0':'ih-{}'".format(out_h, out_h)
-    return "crop='iw':'{}'".format(out_h)
+        return f"crop='iw':'{out_h}':'0':'ih-{out_h}'"
+    return f"crop='iw':'{out_h}'"
 
 
 def _optional_filters(settings: dict, is_animation: bool) -> list[str]:
@@ -81,22 +81,14 @@ def _square_crop(settings: dict) -> str:
     pos = settings.get("crop_pos", "center")
     alt = settings.get("crop_alt", False)
     if pos == "top":
-        if alt:
-            x = "iw-{}".format(size)
-            y = "floor((ih-{})/2)".format(size)
-        else:
-            x = "floor((iw-{})/2)".format(size)
-            y = "0"
+        x = f"iw-{size}" if alt else f"(iw-{size})/2"
+        y = f"(ih-{size})/2" if alt else "0"
     elif pos == "bottom":
-        if alt:
-            x = "0"
-            y = "floor((ih-{})/2)".format(size)
-        else:
-            x = "floor((iw-{})/2)".format(size)
-            y = "ih-{}".format(size)
+        x = "0" if alt else f"(iw-{size})/2"
+        y = f"(ih-{size})/2" if alt else f"ih-{size}"
     else:
-        return "crop='{}':'{}'".format(size, size)
-    return "crop='{}':'{}':'{}':'{}'".format(size, size, x, y)
+        return f"crop='{size}':'{size}'"
+    return f"crop='{size}':'{size}':'{x}':'{y}'"
 
 
 async def to_note_trim(in_path: str, out_path: str, start: str = "0", end: str | None = None, settings: dict | None = None) -> bool:
