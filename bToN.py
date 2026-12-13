@@ -5,6 +5,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import (
     BUTTON_NAMES,
+    CLEAN_TOGGLE,
     DEFAULT_SEND_DOCUMENT,
     DEFAULT_SEND_VIDEO,
     INTRUDER_ALLOW,
@@ -32,6 +33,10 @@ def parse_ids(raw: str) -> list[int]:
 
 def _unique_ids(ids: list[int]) -> list[int]:
     return list(dict.fromkeys(ids))
+
+
+def _env_ids() -> list[int]:
+    return _unique_ids(parse_ids(os.environ.get("boT_NoTice", "")))
 
 
 def _style(flag: bool) -> str:
@@ -63,7 +68,7 @@ def build_markup(name: str, user_id: int, style: str) -> InlineKeyboardMarkup:
 
 
 def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
-    ids = _unique_ids(parse_ids(os.environ.get("boT_NoTice", "")))
+    ids = _env_ids()
     if not ids:
         return None
     user_id = ids[index % len(ids)]
@@ -86,7 +91,7 @@ def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
 
 
-def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private, restrict_active=False) -> InlineKeyboardMarkup:
+def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private, restrict_active=False, clean_active=False) -> InlineKeyboardMarkup:
     buttons = {
         "voice": InlineKeyboardButton(
             text=MODE_VOICE,
@@ -119,15 +124,25 @@ def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private,
                 text=MODE_LANG,
                 callback_data=f"lang|{owner_id}|{mode_key}",
                 style=_style(lang_active),
-            )
+            ),
+            InlineKeyboardButton(
+                text=CLEAN_TOGGLE,
+                callback_data=f"clean_toggle|{owner_id}|{mode_key}",
+                style=_style(clean_active),
+            ),
         ])
     else:
         rows.append([
             InlineKeyboardButton(
+                text=CLEAN_TOGGLE,
+                callback_data=f"clean_toggle|{owner_id}|{mode_key}",
+                style=_style(clean_active),
+            ),
+            InlineKeyboardButton(
                 text=RESTRICT_TOGGLE,
                 callback_data=f"restrict_toggle|{owner_id}|{mode_key}",
                 style=_style(restrict_active),
-            )
+            ),
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

@@ -43,6 +43,15 @@ def parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
     return action, field, int(owner_part), mode_key
 
 
+async def mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private):
+    return build_mode_markup(
+        await modes.get(mode_key), await lang.get(mode_key), owner_id, mode_key,
+        is_private,
+        (not is_private) and await restrict.is_restricted(mode_key),
+        await clean.is_clean(mode_key),
+    )
+
+
 async def _handle_intruder(callback, data: str, allowed, admin_ids, pending_message_fn) -> bool:
     parts = data.split(":")
     if len(parts) != 3:
@@ -71,7 +80,7 @@ async def _handle_intruder(callback, data: str, allowed, admin_ids, pending_mess
     return True
 
 
-async def _apply_toggle(modes, field: str, mode_key: str) -> str:
+async def _toggle_mode(modes, field: str, mode_key: str) -> str:
     current_mode = await modes.get(mode_key)
     if current_mode == field:
         previous = await modes.get_previous(mode_key)
@@ -81,17 +90,6 @@ async def _apply_toggle(modes, field: str, mode_key: str) -> str:
         new_mode = field
     await modes.set(mode_key, new_mode)
     return new_mode
-
-
-async def _switch_mode(modes, field: str, mode_key: str) -> str:
-    current_mode = await modes.get(mode_key)
-    if current_mode != field:
-        await modes.set_previous(mode_key, current_mode)
-        await modes.set(mode_key, field)
-    else:
-        previous = await modes.get_previous(mode_key)
-        await modes.set(mode_key, previous if previous else "default")
-    return await modes.get(mode_key)
 
 
 async def _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default):
@@ -104,21 +102,22 @@ async def _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang,
         )
         return
     if field in ("animation", "note", "default"):
-        new_mode = await _switch_mode(modes, field, mode_key)
+        await _toggle_mode(modes, field, mode_key)
+        current = await modes.get(mode_key)
         if field == "animation":
             settings = await animation.get(mode_key)
             await callback.message.edit_reply_markup(
-                reply_markup=build_animation_markup(settings, owner_id, mode_key, new_mode == "animation")
+                reply_markup=build_animation_markup(settings, owner_id, mode_key, current == "animation")
             )
         elif field == "note":
             settings = await note.get(mode_key)
             await callback.message.edit_reply_markup(
-                reply_markup=build_note_markup(settings, owner_id, mode_key, new_mode == "note")
+                reply_markup=build_note_markup(settings, owner_id, mode_key, current == "note")
             )
         else:
             settings = await default.get(mode_key)
             await callback.message.edit_reply_markup(
-                reply_markup=build_default_markup(settings, owner_id, mode_key, new_mode == "default")
+                reply_markup=build_default_markup(settings, owner_id, mode_key, current == "default")
             )
 
 
@@ -188,18 +187,23 @@ async def _handle_dimensions(callback, action, field, owner_id, mode_key, animat
     await callback.message.edit_reply_markup(reply_markup=dims_builder(settings, owner_id, mode_key))
 
 
-async def _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict):
+async def _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean):
     current = await restrict.is_restricted(mode_key)
     await restrict.set_restricted(mode_key, not current)
-    active = not current
-    markup = build_mode_markup(
-        await modes.get(mode_key), await lang.get(mode_key),
-        owner_id, mode_key, False, active,
+    await callback.message.edit_reply_markup(
+        reply_markup=await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, False)
     )
-    await callback.message.edit_reply_markup(reply_markup=markup)
 
 
-async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, restrict, admin_ids, counter, btn_cycle, file_cache, pending, handle_message_fn) -> None:
+async def _handle_clean_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean, is_private):
+    current = await clean.is_clean(mode_key)
+    await clean.set_clean(mode_key, not current)
+    await callback.message.edit_reply_markup(
+        reply_markup=await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
+    )
+
+
+async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, restrict, clean, admin_ids, counter, btn_cycle, file_cache, pending, handle_message_fn) -> None:
     if callback.message.chat.type == "channel":
         await callback.answer()
         return
@@ -210,7 +214,7 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
         async def _pending_fn(pending_message):
             await handle_message_fn(
                 pending_message, callback.bot, counter, modes, adt, lang, lang_code,
-                btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids,
+                btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids,
             )
 
         await _handle_intruder(callback, data, allowed, admin_ids, _pending_fn)
@@ -233,29 +237,26 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
         return
 
     if action == "restrict_toggle":
-        await _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict)
+        await _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean)
+
+    elif action == "clean_toggle":
+        await _handle_clean_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean, is_private)
 
     elif action == "toggle_state":
         await _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default)
 
     elif action == "back":
-        restrict_active = (not is_private) and await restrict.is_restricted(mode_key)
-        mode_markup = build_mode_markup(
-            await modes.get(mode_key), await lang.get(mode_key),
-            owner_id, mode_key, is_private, restrict_active,
-        )
+        mode_markup_obj = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
         if field == "default":
-            await callback.message.edit_reply_markup(reply_markup=mode_markup)
+            await callback.message.edit_reply_markup(reply_markup=mode_markup_obj)
             await callback.answer()
             return
-        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup)
+        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup_obj)
 
     elif action == "toggle":
-        new_mode = await _apply_toggle(modes, field, mode_key)
-        restrict_active = (not is_private) and await restrict.is_restricted(mode_key)
-        await callback.message.edit_reply_markup(
-            reply_markup=build_mode_markup(new_mode, await lang.get(mode_key), owner_id, mode_key, is_private, restrict_active)
-        )
+        await _toggle_mode(modes, field, mode_key)
+        markup = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
+        await callback.message.edit_reply_markup(reply_markup=markup)
 
     elif action in ("default_menu", "default_set"):
         settings = await default.get(mode_key)

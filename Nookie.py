@@ -23,13 +23,17 @@ from Reply import (
     MODE_VOICE,
     RANDOM_REPLIES,
 )
-from bToN import build_intruder_markup, build_mode_markup, build_specific_markup
+from bToN import (
+    build_default_markup,
+    build_intruder_markup,
+    build_lang_markup,
+    build_specific_markup,
+)
 from bToN_Two import (
     build_animation_markup,
     build_note_markup,
 )
-from bToN import build_default_markup, build_lang_markup
-from cAsh import PENDING_MESSAGES, get_mode_key
+from cAsh import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import set_edit_state
 from ediT_Two import handle_pending_edit
 from MesSA import check_is_admin, process_url
@@ -68,7 +72,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     if message.chat.type == "private":
         word = random.choice(INTRUDER_PRIVATE_WORDS)
         body = INTRUDER_PRIVATE_MSG.format(word)
-        text = f'<a href="tg://user?id={target_id}">{body}</a>'
+        text = f\x27<a href="tg://user?id={target_id}">{body}</a>\x27
         try:
             await bot.send_message(
                 owner_id,
@@ -83,7 +87,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     chat_title = html.escape(message.chat.title or str(message.chat.id))
     group_owner = await _group_owner_id(bot, message.chat.id)
     if group_owner:
-        title_html = f'<a href="tg://user?id={group_owner}">{chat_title}</a>'
+        title_html = f\x27<a href="tg://user?id={group_owner}">{chat_title}</a>\x27
     else:
         title_html = chat_title
     text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{title_html}</tg-spoiler>")
@@ -121,7 +125,7 @@ async def _open_section(message, bot, text, user_id, mode_key, modes, adt, anima
         await adt.save_messages(mode_key, old_messages)
 
 
-async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids) -> None:
+async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids) -> None:
     if message.chat.type == "channel":
         return
 
@@ -161,6 +165,8 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
                 index = await counter.next_index(user_id, len(RANDOM_REPLIES))
                 await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(btn_cycle, chat_id))
             return
+        if await clean.is_clean(mode_key):
+            await safe_delete(message)
         if not is_private and await restrict.is_restricted(mode_key):
             if not await check_is_admin(bot, chat_id, user_id):
                 return
@@ -170,11 +176,7 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
 
     if text in ADMIN_COMMANDS:
         if await handle_admin_logic(message, bot, mode_key, adt):
-            restrict_active = (not is_private) and await restrict.is_restricted(mode_key)
-            markup = build_mode_markup(
-                await modes.get(mode_key), await lang.get(mode_key),
-                user_id, mode_key, is_private, restrict_active,
-            )
+            markup = await Nookie_Two.mode_markup(modes, lang, restrict, clean, user_id, mode_key, is_private)
             sent_message = await message.reply(MODE_MSG, reply_markup=markup)
             if not is_private:
                 old_messages = await adt.get_messages(mode_key)
@@ -201,24 +203,24 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
         await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(btn_cycle, chat_id))
 
 
-def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids):
+def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids):
     async def on_message(message, bot):
         return await handle_message(
             message, bot, counter, modes, adt, lang, lang_code,
-            btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids,
+            btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids,
         )
 
     async def on_callback(callback):
         return await Nookie_Two.handle_callback(
             callback, modes, adt, lang, lang_code,
-            animation, note, default, allowed, restrict, admin_ids,
+            animation, note, default, allowed, restrict, clean, admin_ids,
             counter, btn_cycle, file_cache, pending, handle_message,
         )
 
     return on_message, on_callback
 
 
-def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids):
-    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, admin_ids)
+def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids):
+    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids)
     dispatcher.message.register(handler, F.text)
     dispatcher.callback_query.register(callback)

@@ -71,22 +71,23 @@ def _default_flags() -> dict:
     }
 
 
-class AnimationSettings(RedisBase):
+class FlagSettings(RedisBase):
+    prefix = ""
+
     async def get(self, mode_key: str) -> dict:
-        value = await self._get(CACHE_PREFIX + f"animation:{mode_key}")
+        value = await self._get(CACHE_PREFIX + f"{self.prefix}:{mode_key}")
         return _decode_flags(value) if value else _default_flags()
 
     async def set(self, mode_key: str, settings: dict) -> None:
-        await self._set(CACHE_PREFIX + f"animation:{mode_key}", _encode_flags(settings))
+        await self._set(CACHE_PREFIX + f"{self.prefix}:{mode_key}", _encode_flags(settings))
 
 
-class NoteSettings(RedisBase):
-    async def get(self, mode_key: str) -> dict:
-        value = await self._get(CACHE_PREFIX + f"note:{mode_key}")
-        return _decode_flags(value) if value else _default_flags()
+class AnimationSettings(FlagSettings):
+    prefix = "animation"
 
-    async def set(self, mode_key: str, settings: dict) -> None:
-        await self._set(CACHE_PREFIX + f"note:{mode_key}", _encode_flags(settings))
+
+class NoteSettings(FlagSettings):
+    prefix = "note"
 
 
 class DefaultSettings(RedisBase):
@@ -182,6 +183,14 @@ class RestrictStorage(RedisBase):
         await self._set(CACHE_PREFIX + f"restrict:{mode_key}", "1" if active else "0")
 
 
+class CleanStorage(RedisBase):
+    async def is_clean(self, mode_key: str) -> bool:
+        return await self._get(CACHE_PREFIX + f"clean:{mode_key}") == "1"
+
+    async def set_clean(self, mode_key: str, active: bool) -> None:
+        await self._set(CACHE_PREFIX + f"clean:{mode_key}", "1" if active else "0")
+
+
 def build_animation(url: str | None) -> AnimationSettings:
     return _build(AnimationSettings, url)
 
@@ -208,3 +217,7 @@ def build_pending(url: str | None) -> PendingStorage:
 
 def build_restrict(url: str | None) -> RestrictStorage:
     return _build(RestrictStorage, url)
+
+
+def build_clean(url: str | None) -> CleanStorage:
+    return _build(CleanStorage, url)

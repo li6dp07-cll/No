@@ -55,16 +55,16 @@ def _ratio_filter(settings: dict, is_animation: bool) -> str | None:
     except Exception:
         return None
     if ratio_w < ratio_h:
-        return f"crop='ih*{ratio_w}/{ratio_h}':'ih'"
+        return f"crop=\x27ih*{ratio_w}/{ratio_h}\x27:\x27ih\x27"
     if not is_animation:
-        return f"crop='iw':'iw*{ratio_h}/{ratio_w}'"
+        return f"crop=\x27iw\x27:\x27iw*{ratio_h}/{ratio_w}\x27"
     pos = settings.get("crop_pos", "center")
     out_h = f"iw*{ratio_h}/{ratio_w}"
     if pos == "top":
-        return f"crop='iw':'{out_h}':'0':'0'"
+        return f"crop=\x27iw\x27:\x27{out_h}\x27:\x270\x27:\x270\x27"
     if pos == "bottom":
-        return f"crop='iw':'{out_h}':'0':'ih-{out_h}'"
-    return f"crop='iw':'{out_h}'"
+        return f"crop=\x27iw\x27:\x27{out_h}\x27:\x270\x27:\x27ih-{out_h}\x27"
+    return f"crop=\x27iw\x27:\x27{out_h}\x27"
 
 
 def _optional_filters(settings: dict, is_animation: bool) -> list[str]:
@@ -87,8 +87,8 @@ def _square_crop(settings: dict) -> str:
         x = "0" if alt else f"(iw-{size})/2"
         y = f"(ih-{size})/2" if alt else f"ih-{size}"
     else:
-        return f"crop='{size}':'{size}'"
-    return f"crop='{size}':'{size}':'{x}':'{y}'"
+        return f"crop=\x27{size}\x27:\x27{size}\x27"
+    return f"crop=\x27{size}\x27:\x27{size}\x27:\x27{x}\x27:\x27{y}\x27"
 
 
 async def to_note_trim(in_path: str, out_path: str, start: str = "0", end: str | None = None, settings: dict | None = None) -> bool:
