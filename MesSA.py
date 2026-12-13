@@ -10,7 +10,7 @@ from cAsh import ffmpeg_queue, get_mode_key, queue, safe_delete
 from cAsh_Two import AnimationSettings, DefaultSettings, FileIdCache, NoteSettings
 from FFMpe import to_animation, to_note_trim, to_voice
 from TrANs import cleanup, make_name, user_dir
-from yTdLp import download, download_merge, get_entries
+from yTdLp import download, download_merge, download_video, get_entries
 
 log = logging.getLogger("voicebot")
 
@@ -135,7 +135,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
             return False
 
         if mode == "animation":
-            _, in_path = await download_merge(entry_url, base)
+            _, in_path = await download_video(entry_url, base)
             out_path = os.path.join(workdir, "animation.mp4")
             if await run_ffmpeg_op(message, to_animation, in_path, out_path, cache_settings) and os.path.exists(out_path):
                 sent = await _media(message, clean, "animation", FSInputFile(out_path))
