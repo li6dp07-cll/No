@@ -165,13 +165,14 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
                 index = await counter.next_index(user_id, len(RANDOM_REPLIES))
                 await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(btn_cycle, chat_id))
             return
-        if await clean.is_clean(mode_key):
+        clean_flag = await clean.is_clean(mode_key)
+        if clean_flag:
             await safe_delete(message)
         if not is_private and await restrict.is_restricted(mode_key):
             if not await check_is_admin(bot, chat_id, user_id):
                 return
         current_mode = await modes.get(mode_key)
-        await process_url(message, bot, url, mode_key, current_mode, animation, note, default, file_cache)
+        await process_url(message, bot, url, mode_key, current_mode, animation, note, default, file_cache, clean=clean_flag)
         return
 
     if text in ADMIN_COMMANDS:
