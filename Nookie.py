@@ -73,7 +73,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     if message.chat.type == "private":
         word = random.choice(INTRUDER_PRIVATE_WORDS)
         body = INTRUDER_PRIVATE_MSG.format(word)
-        text = f\x27<a href="tg://user?id={target_id}">{body}</a>\x27
+        text = f'<a href="tg://user?id={target_id}">{body}</a>'
         try:
             await bot.send_message(
                 owner_id,
@@ -88,7 +88,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     chat_title = html.escape(message.chat.title or str(message.chat.id))
     group_owner = await _group_owner_id(bot, message.chat.id)
     if group_owner:
-        title_html = f\x27<a href="tg://user?id={group_owner}">{chat_title}</a>\x27
+        title_html = f'<a href="tg://user?id={group_owner}">{chat_title}</a>'
     else:
         title_html = chat_title
     text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{title_html}</tg-spoiler>")
