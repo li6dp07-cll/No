@@ -91,9 +91,9 @@ def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKe
         bottom_label = NOTE_CROP_LEFT if crop_alt else NOTE_CROP_BOTTOM
         rows.append([
             InlineKeyboardButton(
-                text=top_label,
-                callback_data=f"note_crop:top|{owner_id}|{mode_key}",
-                style=_style(crop_pos == "top"),
+                text=bottom_label,
+                callback_data=f"note_crop:bottom|{owner_id}|{mode_key}",
+                style=_style(crop_pos == "bottom"),
             ),
             InlineKeyboardButton(
                 text=NOTE_CROP_ALT,
@@ -101,9 +101,9 @@ def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKe
                 style=_style(crop_alt),
             ),
             InlineKeyboardButton(
-                text=bottom_label,
-                callback_data=f"note_crop:bottom|{owner_id}|{mode_key}",
-                style=_style(crop_pos == "bottom"),
+                text=top_label,
+                callback_data=f"note_crop:top|{owner_id}|{mode_key}",
+                style=_style(crop_pos == "top"),
             ),
         ])
     rows.append([InlineKeyboardButton(text=LANG_BACK, callback_data=f"back:{prefix}|{owner_id}|{mode_key}", style="success")])
