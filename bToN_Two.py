@@ -17,6 +17,8 @@ from Reply import (
     LANG_BACK,
     NOTE_CROP_ALT,
     NOTE_CROP_BOTTOM,
+    NOTE_CROP_LEFT,
+    NOTE_CROP_RIGHT,
     NOTE_CROP_TOP,
     NOTE_DIMENSIONS,
     NOTE_DIM_9_16,
@@ -85,9 +87,11 @@ def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKe
     if prefix == "note":
         crop_pos = settings.get("crop_pos", "center")
         crop_alt = settings.get("crop_alt", False)
+        top_label = NOTE_CROP_RIGHT if crop_alt else NOTE_CROP_TOP
+        bottom_label = NOTE_CROP_LEFT if crop_alt else NOTE_CROP_BOTTOM
         rows.append([
             InlineKeyboardButton(
-                text=NOTE_CROP_TOP,
+                text=top_label,
                 callback_data=f"note_crop:top|{owner_id}|{mode_key}",
                 style=_style(crop_pos == "top"),
             ),
@@ -97,7 +101,7 @@ def _feature_markup(settings, owner_id, mode_key, is_active, prefix) -> InlineKe
                 style=_style(crop_alt),
             ),
             InlineKeyboardButton(
-                text=NOTE_CROP_BOTTOM,
+                text=bottom_label,
                 callback_data=f"note_crop:bottom|{owner_id}|{mode_key}",
                 style=_style(crop_pos == "bottom"),
             ),

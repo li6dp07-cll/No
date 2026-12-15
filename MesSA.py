@@ -44,33 +44,47 @@ async def run_ffmpeg_op(message, func, *args, **kwargs):
         ffmpeg_queue.release(key)
 
 
-async def send_cached(file_id: str, message: Message, mode: str) -> bool:
+async def _send(message, use_answer, text=None, **kwargs):
+    if use_answer:
+        return await message.answer(text, **kwargs)
+    return await message.reply(text, **kwargs)
+
+
+async def send_cached(file_id: str, message: Message, mode: str, use_answer: bool = False) -> bool:
     try:
-        replier = _REPLIERS.get(mode)
-        if replier:
-            await replier(message, file_id)
+        if mode == "voice":
+            await (message.answer_audio(file_id) if use_answer else message.reply_audio(file_id))
+        elif mode == "note":
+            await (message.answer_video_note(file_id) if use_answer else message.reply_video_note(file_id))
+        elif mode == "animation":
+            await (message.answer_animation(file_id) if use_answer else message.reply_animation(file_id))
         else:
             try:
-                await message.reply_video(file_id)
+                await (message.answer_video(file_id) if use_answer else message.reply_video(file_id))
             except Exception:
-                await message.reply_document(file_id)
+                await (message.answer_document(file_id) if use_answer else message.reply_document(file_id))
         return True
     except Exception as exc:
         log.warning("cached file_id failed: %s", exc)
         return False
 
 
-async def _send_default(info: dict, in_path: str, message: Message, entry_url: str, file_cache: FileIdCache, cache_settings: dict, fallback: str) -> bool:
+async def _send_default(info: dict, in_path: str, message: Message, entry_url: str, file_cache: FileIdCache, cache_settings: dict, fallback: str, use_answer: bool = False) -> bool:
     if cache_settings.get("send_as", "document") == "video":
-        sent = await message.reply_video(FSInputFile(in_path))
+        sent = await (message.answer_video(FSInputFile(in_path)) if use_answer else message.reply_video(FSInputFile(in_path)))
         if sent.video:
             await file_cache.set(entry_url, "default", sent.video.file_id, cache_settings)
     else:
         ext = os.path.splitext(in_path)[1]
-        sent = await message.reply_document(
-            FSInputFile(in_path, filename=f"{make_name(info, fallback)}{ext}"),
-            disable_content_type_detection=True,
-        )
+        kwargs = {"disable_content_type_detection": True}
+        if use_answer:
+            sent = await message.answer_document(
+                FSInputFile(in_path, filename=f"{make_name(info, fallback)}{ext}"), **kwargs
+            )
+        else:
+            sent = await message.reply_document(
+                FSInputFile(in_path, filename=f"{make_name(info, fallback)}{ext}"), **kwargs
+            )
         if sent.document:
             await file_cache.set(entry_url, "default", sent.document.file_id, cache_settings)
     return True
@@ -86,7 +100,7 @@ async def _settings_for(mode: str, mode_key: str, default: DefaultSettings, anim
     return None
 
 
-async def process_entry(entry, message, mode, temp_id, default, animation, note, file_cache) -> bool:
+async def process_entry(entry, message, mode, temp_id, default, animation, note, file_cache, use_answer: bool = False) -> bool:
     entry_url = entry.get("webpage_url") or entry.get("url")
     if not entry_url:
         return False
@@ -101,7 +115,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
         if file_cache:
             cached = await file_cache.get(entry_url, mode, cache_settings)
             if cached:
-                if await send_cached(cached, message, mode):
+                if await send_cached(cached, message, mode, use_answer):
                     return True
                 await file_cache.delete(entry_url, mode, cache_settings)
 
@@ -109,7 +123,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
             _, in_path = await download(entry_url, base)
             out_path = os.path.join(workdir, "voice.ogg")
             if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path):
-                sent = await message.reply_voice(FSInputFile(out_path))
+                sent = await (message.answer_voice(FSInputFile(out_path)) if use_answer else message.reply_voice(FSInputFile(out_path)))
                 await file_cache.set(entry_url, mode, sent.voice.file_id, None)
                 return True
             return False
@@ -118,7 +132,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
             _, in_path = await download_merge(entry_url, base)
             out_path = os.path.join(workdir, "note.mp4")
             if await run_ffmpeg_op(message, to_note_trim, in_path, out_path, "0", None, cache_settings):
-                sent = await message.reply_video_note(FSInputFile(out_path))
+                sent = await (message.answer_video_note(FSInputFile(out_path)) if use_answer else message.reply_video_note(FSInputFile(out_path)))
                 await file_cache.set(entry_url, mode, sent.video_note.file_id, cache_settings)
                 return True
             return False
@@ -127,7 +141,7 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
             _, in_path = await download_merge(entry_url, base)
             out_path = os.path.join(workdir, "animation.mp4")
             if await run_ffmpeg_op(message, to_animation, in_path, out_path, cache_settings) and os.path.exists(out_path):
-                sent = await message.reply_animation(FSInputFile(out_path))
+                sent = await (message.answer_animation(FSInputFile(out_path)) if use_answer else message.reply_animation(FSInputFile(out_path)))
                 await file_cache.set(entry_url, mode, sent.animation.file_id, cache_settings)
                 return True
             return False
@@ -136,12 +150,12 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
         if not (in_path and os.path.exists(in_path)):
             return False
         fallback = str(entry.get("id") or temp_id)
-        return await _send_default(info, in_path, message, entry_url, file_cache, cache_settings, fallback)
+        return await _send_default(info, in_path, message, entry_url, file_cache, cache_settings, fallback, use_answer)
     finally:
         cleanup(chat_id, user_id, message.bot.id, is_private, temp_id)
 
 
-async def process_url(message, bot, url, mode_key, mode, animation, note, default, file_cache) -> None:
+async def process_url(message, bot, url, mode_key, mode, animation, note, default, file_cache, use_answer: bool = False) -> None:
     chat_id, _, _ = get_mode_key(message)
     accepted, waited = await queue.acquire(chat_id)
     if not accepted:
@@ -149,8 +163,8 @@ async def process_url(message, bot, url, mode_key, mode, animation, note, defaul
     wait_message: Message | None = None
     try:
         if waited:
-            wait_message = await message.reply(WAIT_TEXT)
-        status = await message.reply(LOADING_TEXT)
+            wait_message = await _send(message, use_answer, WAIT_TEXT)
+        status = await _send(message, use_answer, LOADING_TEXT)
         failed = True
         try:
             entries = await get_entries(url)
@@ -158,7 +172,7 @@ async def process_url(message, bot, url, mode_key, mode, animation, note, defaul
                 raise RuntimeError("no results")
             sent_count = 0
             for entry in entries:
-                if await process_entry(entry, message, mode, random.randint(100000, 999999), default, animation, note, file_cache):
+                if await process_entry(entry, message, mode, random.randint(100000, 999999), default, animation, note, file_cache, use_answer):
                     sent_count += 1
             if sent_count > 0:
                 failed = False
@@ -167,7 +181,7 @@ async def process_url(message, bot, url, mode_key, mode, animation, note, defaul
         finally:
             await safe_delete(status)
             if failed:
-                await message.reply(LINK_FAIL_TEXT)
+                await _send(message, use_answer, LINK_FAIL_TEXT)
     finally:
         if wait_message:
             await safe_delete(wait_message)
