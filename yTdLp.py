@@ -42,7 +42,3 @@ async def download(url: str, base: str) -> tuple[dict, str]:
 
 async def download_merge(url: str, base: str) -> tuple[dict, str]:
     return await asyncio.to_thread(_download, url, base, "bv+ba/b")
-
-
-async def download_video(url: str, base: str) -> tuple[dict, str]:
-    return await asyncio.to_thread(_download, url, base, "bv/b")

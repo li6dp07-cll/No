@@ -27,6 +27,7 @@ from bToN import (
     build_default_markup,
     build_intruder_markup,
     build_lang_markup,
+    build_mode_markup,
     build_specific_markup,
 )
 from bToN_Two import (
@@ -72,7 +73,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     if message.chat.type == "private":
         word = random.choice(INTRUDER_PRIVATE_WORDS)
         body = INTRUDER_PRIVATE_MSG.format(word)
-        text = f'<a href="tg://user?id={target_id}">{body}</a>'
+        text = f\x27<a href="tg://user?id={target_id}">{body}</a>\x27
         try:
             await bot.send_message(
                 owner_id,
@@ -87,7 +88,7 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     chat_title = html.escape(message.chat.title or str(message.chat.id))
     group_owner = await _group_owner_id(bot, message.chat.id)
     if group_owner:
-        title_html = f'<a href="tg://user?id={group_owner}">{chat_title}</a>'
+        title_html = f\x27<a href="tg://user?id={group_owner}">{chat_title}</a>\x27
     else:
         title_html = chat_title
     text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{title_html}</tg-spoiler>")
@@ -165,14 +166,13 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
                 index = await counter.next_index(user_id, len(RANDOM_REPLIES))
                 await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(btn_cycle, chat_id))
             return
-        clean_flag = await clean.is_clean(mode_key)
-        if clean_flag:
+        if await clean.is_clean(mode_key):
             await safe_delete(message)
         if not is_private and await restrict.is_restricted(mode_key):
             if not await check_is_admin(bot, chat_id, user_id):
                 return
         current_mode = await modes.get(mode_key)
-        await process_url(message, bot, url, mode_key, current_mode, animation, note, default, file_cache, clean=clean_flag)
+        await process_url(message, bot, url, mode_key, current_mode, animation, note, default, file_cache)
         return
 
     if text in ADMIN_COMMANDS:

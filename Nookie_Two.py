@@ -103,21 +103,20 @@ async def _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang,
         return
     if field in ("animation", "note", "default"):
         await _toggle_mode(modes, field, mode_key)
-        current = await modes.get(mode_key)
         if field == "animation":
             settings = await animation.get(mode_key)
             await callback.message.edit_reply_markup(
-                reply_markup=build_animation_markup(settings, owner_id, mode_key, current == "animation")
+                reply_markup=build_animation_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "animation")
             )
         elif field == "note":
             settings = await note.get(mode_key)
             await callback.message.edit_reply_markup(
-                reply_markup=build_note_markup(settings, owner_id, mode_key, current == "note")
+                reply_markup=build_note_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "note")
             )
         else:
             settings = await default.get(mode_key)
             await callback.message.edit_reply_markup(
-                reply_markup=build_default_markup(settings, owner_id, mode_key, current == "default")
+                reply_markup=build_default_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "default")
             )
 
 
@@ -246,12 +245,12 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
         await _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default)
 
     elif action == "back":
-        mode_markup_obj = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
+        mode_markup = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
         if field == "default":
-            await callback.message.edit_reply_markup(reply_markup=mode_markup_obj)
+            await callback.message.edit_reply_markup(reply_markup=mode_markup)
             await callback.answer()
             return
-        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup_obj)
+        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup)
 
     elif action == "toggle":
         await _toggle_mode(modes, field, mode_key)

@@ -20,8 +20,32 @@ async def _trim(in_path: str, out_path: str, start: str, end: str | None = None)
     return await _run_ffmpeg(*args)
 
 
+async def _trim_reencode(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:
+    args = ["-y", "-i", in_path, "-ss", start]
+    if end:
+        args.extend(["-to", end])
+    args.extend([
+        "-c:v", "libx264",
+        "-f", "mp4",
+        out_path,
+    ])
+    return await _run_ffmpeg(*args)
+
+
+async def _trim_voice_reencode(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:
+    args = ["-y", "-i", in_path, "-ss", start]
+    if end:
+        args.extend(["-to", end])
+    args.extend([
+        "-c:a", "libopus",
+        "-f", "ogg",
+        out_path,
+    ])
+    return await _run_ffmpeg(*args)
+
+
 async def trim_voice(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:
-    return await _trim(in_path, out_path, start, end)
+    return await _trim_voice_reencode(in_path, out_path, start, end)
 
 
 async def trim_video(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:
@@ -55,16 +79,16 @@ def _ratio_filter(settings: dict, is_animation: bool) -> str | None:
     except Exception:
         return None
     if ratio_w < ratio_h:
-        return f"crop=\x27ih*{ratio_w}/{ratio_h}\x27:\x27ih\x27"
+        return f"crop='ih*{ratio_w}/{ratio_h}':'ih'"
     if not is_animation:
-        return f"crop=\x27iw\x27:\x27iw*{ratio_h}/{ratio_w}\x27"
+        return f"crop='iw':'iw*{ratio_h}/{ratio_w}'"
     pos = settings.get("crop_pos", "center")
     out_h = f"iw*{ratio_h}/{ratio_w}"
     if pos == "top":
-        return f"crop=\x27iw\x27:\x27{out_h}\x27:\x270\x27:\x270\x27"
+        return f"crop='iw':'{out_h}':'0':'0'"
     if pos == "bottom":
-        return f"crop=\x27iw\x27:\x27{out_h}\x27:\x270\x27:\x27ih-{out_h}\x27"
-    return f"crop=\x27iw\x27:\x27{out_h}\x27"
+        return f"crop='iw':'{out_h}':'0':'ih-{out_h}'"
+    return f"crop='iw':'{out_h}'"
 
 
 def _optional_filters(settings: dict, is_animation: bool) -> list[str]:
@@ -87,8 +111,8 @@ def _square_crop(settings: dict) -> str:
         x = "0" if alt else f"(iw-{size})/2"
         y = f"(ih-{size})/2" if alt else f"ih-{size}"
     else:
-        return f"crop=\x27{size}\x27:\x27{size}\x27"
-    return f"crop=\x27{size}\x27:\x27{size}\x27:\x27{x}\x27:\x27{y}\x27"
+        return f"crop='{size}':'{size}'"
+    return f"crop='{size}':'{size}':'{x}':'{y}'"
 
 
 async def to_note_trim(in_path: str, out_path: str, start: str = "0", end: str | None = None, settings: dict | None = None) -> bool:

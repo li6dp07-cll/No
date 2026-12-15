@@ -70,7 +70,7 @@ def fix_format(text: str) -> str:
                 result.append(char)
         elif char.upper() in UPPER_TARGETS:
             result.append(char.upper())
-        elif "a" <= lowered <= "z" or "а" <= lowered <= "я":
+        elif "a" <= lowered <= "z":
             result.append(lowered)
         else:
             result.append(char)
