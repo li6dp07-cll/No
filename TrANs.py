@@ -9,24 +9,24 @@ BASE_DIR = "downloads"
 UPPER_TARGETS = set("ATFGUJNMLБИА")
 
 
-def _root(chat_id: int, bot_id: int, is_private: bool) -> str:
+def _root(chat_id, bot_id, is_private):
     return str(bot_id) if is_private else str(chat_id).removeprefix("-")
 
 
-def user_dir(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int) -> str:
+def user_dir(chat_id, user_id, bot_id, is_private, temp_id):
     path = os.path.join(BASE_DIR, _root(chat_id, bot_id, is_private), str(user_id), str(temp_id))
     os.makedirs(path, exist_ok=True)
     return path
 
 
-def _try_rmdir(path: str) -> None:
+def _try_rmdir(path):
     try:
         os.rmdir(path)
     except OSError:
         pass
 
 
-def cleanup(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int) -> None:
+def cleanup(chat_id, user_id, bot_id, is_private, temp_id):
     root = _root(chat_id, bot_id, is_private)
     process_path = os.path.join(BASE_DIR, root, str(user_id), str(temp_id))
     user_path = os.path.join(BASE_DIR, root, str(user_id))
@@ -45,13 +45,13 @@ def cleanup(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: 
     _try_rmdir(BASE_DIR)
 
 
-def has_formatting_chars(text: str) -> bool:
+def has_formatting_chars(text):
     lowered = text.lower()
     return any(char.upper() in UPPER_TARGETS for char in text) or "ss" in lowered or "h" in lowered
 
 
-def fix_format(text: str) -> str:
-    result: list[str] = []
+def fix_format(text):
+    result = []
     previous = ""
     length = len(text)
 
@@ -81,16 +81,16 @@ def fix_format(text: str) -> str:
     return "".join(result)
 
 
-def _clean_name_part(value: str) -> str:
+def _clean_name_part(value):
     return fix_format(re.sub(r"[^\w]", "", re.sub(r"\s+", "_", value.strip())))
 
 
-def _clean_title_part(value: str) -> str:
+def _clean_title_part(value):
     cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", "", value.strip()).replace("_", "")).strip()
     return fix_format(cleaned)
 
 
-def make_name(info: dict, fallback: str) -> str:
+def make_name(info, fallback):
     publisher = _clean_name_part(info.get("uploader") or "")
     channel_name = _clean_name_part(info.get("channel") or "")
     title_clean = _clean_title_part(info.get("title") or "")
@@ -111,7 +111,7 @@ def make_name(info: dict, fallback: str) -> str:
     return name.rstrip() or fallback
 
 
-async def process_translation(text: str, dest: str) -> str | None:
+async def process_translation(text, dest):
     try:
         async with Translator() as translator:
             result = await translator.translate(text, dest=dest)

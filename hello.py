@@ -38,18 +38,18 @@ logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 log = logging.getLogger("voicebot")
 
 
-async def _notify(bot: Bot, user_id: int, name: str, style: str) -> None:
+async def _notify(bot, user_id, name, style):
     try:
         await bot.send_message(user_id, BOOT_TEXT, reply_markup=build_markup(name, user_id, style))
     except Exception as exc:
         log.warning("boot notice to %s failed: %s", user_id, exc)
 
 
-async def send_boot_notice(bot: Bot) -> None:
+async def send_boot_notice(bot):
     await asyncio.gather(*[_notify(bot, *entry) for entry in build_buttons(parse_ids(BOT_NOTICE))])
 
 
-async def main() -> None:
+async def main():
     bot = Bot(token=BOT_TOKEN)
     dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
     admin_ids = parse_ids(BOT_NOTICE)

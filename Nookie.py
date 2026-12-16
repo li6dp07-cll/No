@@ -45,7 +45,7 @@ log = logging.getLogger("voicebot")
 URL_RE = re.compile(r"https?://\S+")
 
 
-async def _random_markup(btn_cycle, chat_id: int):
+async def _random_markup(btn_cycle, chat_id):
     total = len(BUTTON_NAMES)
     index = await btn_cycle.get_index(chat_id)
     markup = build_specific_markup(index)
@@ -53,7 +53,7 @@ async def _random_markup(btn_cycle, chat_id: int):
     return markup
 
 
-async def _group_owner_id(bot, chat_id: int) -> int | None:
+async def _group_owner_id(bot, chat_id):
     try:
         admins = await bot.get_chat_administrators(chat_id)
     except Exception:
@@ -67,7 +67,7 @@ async def _group_owner_id(bot, chat_id: int) -> int | None:
     return None
 
 
-async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) -> None:
+async def notify_intruder(bot, message, target_id, admin_ids):
     if not admin_ids:
         return
     owner_id = admin_ids[0]
@@ -129,7 +129,7 @@ async def _open_section(message, bot, text, user_id, mode_key, modes, adt, anima
         await adt.save_messages(mode_key, old_messages)
 
 
-async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids) -> None:
+async def handle_message(message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids):
     if message.chat.type == "channel":
         return
 

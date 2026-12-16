@@ -51,14 +51,14 @@ _MODE_NAMES = {
 }
 
 
-def _source_name(reply) -> str:
+def _source_name(reply):
     for attr, name in _SOURCE_NAMES.items():
         if getattr(reply, attr, None):
             return name
     return MEDIA_AUDIO
 
 
-def _media_and_kind(reply) -> tuple[object, bool] | None:
+def _media_and_kind(reply):
     is_video = bool(
         reply.video or reply.video_note or reply.animation
         or (reply.document and reply.document.mime_type and "video" in reply.document.mime_type)
@@ -69,7 +69,7 @@ def _media_and_kind(reply) -> tuple[object, bool] | None:
     return media, is_video
 
 
-def _voice_allowed(reply, media) -> bool:
+def _voice_allowed(reply, media):
     if not media or reply.animation:
         return False
     if reply.document:
@@ -78,7 +78,7 @@ def _voice_allowed(reply, media) -> bool:
     return True
 
 
-def _reject_request(text: str, reply, media, is_video: bool) -> bool:
+def _reject_request(text, reply, media, is_video):
     if text == MODE_NOTE and not is_video:
         return True
     if text == MODE_ANIMATION and not is_video:
@@ -88,14 +88,14 @@ def _reject_request(text: str, reply, media, is_video: bool) -> bool:
     return False
 
 
-async def _send_cached_reply(message: Message, text: str, cached: str) -> None:
+async def _send_cached_reply(message, text, cached):
     if text == MODE_VOICE:
         await message.reply_audio(cached)
     else:
         await message.reply_video_note(cached)
 
 
-async def _send_converted(message: Message, text: str, out_path: str, settings: dict | None) -> str | None:
+async def _send_converted(message, text, out_path, settings):
     if text == MODE_ANIMATION:
         sent = await message.reply_animation(FSInputFile(out_path))
         return sent.animation.file_id
@@ -106,7 +106,7 @@ async def _send_converted(message: Message, text: str, out_path: str, settings: 
     return sent.voice.file_id
 
 
-async def _run_conversion(message, text, in_path, out_path, settings) -> bool:
+async def _run_conversion(message, text, in_path, out_path, settings):
     if text == MODE_ANIMATION:
         return await run_ffmpeg_op(message, to_animation, in_path, out_path, settings)
     if text == MODE_NOTE:
@@ -114,20 +114,13 @@ async def _run_conversion(message, text, in_path, out_path, settings) -> bool:
     return await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path)
 
 
-def _out_ext(text: str) -> str:
+def _out_ext(text):
     if text == MODE_VOICE:
         return ".ogg"
     return ".mp4"
 
 
-async def handle_media_request(
-    message: Message,
-    bot: Bot,
-    text: str,
-    animation: AnimationSettings,
-    note: NoteSettings,
-    file_cache: FileIdCache,
-) -> bool:
+async def handle_media_request(message, bot, text, animation, note, file_cache):
     reply = message.reply_to_message
     extracted = _media_and_kind(reply)
     if not extracted:
@@ -199,7 +192,7 @@ async def handle_media_request(
     return True
 
 
-async def handle_admin_logic(message, bot, mode_key, adt) -> bool:
+async def handle_admin_logic(message, bot, mode_key, adt):
     if message.chat.type not in ("group", "supergroup"):
         return True
     user_id = message.from_user.id if message.from_user else 0
@@ -216,7 +209,7 @@ async def handle_admin_logic(message, bot, mode_key, adt) -> bool:
     return True
 
 
-async def handle_translation_logic(text, mode_key, lang_code) -> str | None:
+async def handle_translation_logic(text, mode_key, lang_code):
     if has_formatting_chars(text):
         fixed_text = fix_format(text)
         if fixed_text != text:

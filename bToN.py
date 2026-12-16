@@ -1,4 +1,3 @@
-import logging
 import os
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -23,27 +22,26 @@ from Reply import (
     RESTRICT_TOGGLE,
 )
 
-log = logging.getLogger("voicebot")
 BUTTON_STYLES = ("primary", "success", "danger")
 
 
-def parse_ids(raw: str) -> list[int]:
+def parse_ids(raw):
     return [int(part.strip()) for part in raw.split("/") if part.strip().isdigit()]
 
 
-def _unique_ids(ids: list[int]) -> list[int]:
+def _unique_ids(ids):
     return list(dict.fromkeys(ids))
 
 
-def _env_ids() -> list[int]:
+def _env_ids():
     return _unique_ids(parse_ids(os.environ.get("boT_NoTice", "")))
 
 
-def _style(flag: bool) -> str:
+def _style(flag):
     return "primary" if flag else "danger"
 
 
-def _toggle_button(label_on, label_off, field, flag, owner_id, mode_key) -> InlineKeyboardButton:
+def _toggle_button(label_on, label_off, field, flag, owner_id, mode_key):
     return InlineKeyboardButton(
         text=label_on if flag else label_off,
         callback_data=f"toggle_state:{field}|{owner_id}|{mode_key}",
@@ -51,7 +49,7 @@ def _toggle_button(label_on, label_off, field, flag, owner_id, mode_key) -> Inli
     )
 
 
-def build_buttons(ids: list[int]) -> list[tuple[int, str, str]]:
+def build_buttons(ids):
     return [
         (
             user_id,
@@ -62,12 +60,12 @@ def build_buttons(ids: list[int]) -> list[tuple[int, str, str]]:
     ]
 
 
-def build_markup(name: str, user_id: int, style: str) -> InlineKeyboardMarkup:
+def build_markup(name, user_id, style):
     button = InlineKeyboardButton(text=name, url=f"tg://user?id={user_id}", style=style)
     return InlineKeyboardMarkup(inline_keyboard=[[button]])
 
 
-def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
+def build_specific_markup(index):
     ids = _env_ids()
     if not ids:
         return None
@@ -77,7 +75,7 @@ def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
     return build_markup(name, user_id, style)
 
 
-def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
+def build_intruder_markup(target_id):
     allow = InlineKeyboardButton(
         text=INTRUDER_ALLOW,
         callback_data=f"intruder:allow:{target_id}",
@@ -91,7 +89,7 @@ def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
 
 
-def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private, restrict_active=False, clean_active=False) -> InlineKeyboardMarkup:
+def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private, restrict_active=False, clean_active=False):
     buttons = {
         "voice": InlineKeyboardButton(
             text=MODE_VOICE,
@@ -147,7 +145,7 @@ def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private,
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_default_markup(settings, owner_id, mode_key, is_active) -> InlineKeyboardMarkup:
+def build_default_markup(settings, owner_id, mode_key, is_active):
     send_as = settings.get("send_as", "document")
     return InlineKeyboardMarkup(inline_keyboard=[
         [_toggle_button(DISABLE, ENABLE, "default", is_active, owner_id, mode_key)],
@@ -167,7 +165,7 @@ def build_default_markup(settings, owner_id, mode_key, is_active) -> InlineKeybo
     ])
 
 
-def build_lang_markup(lang_active, current_code, owner_id, mode_key) -> InlineKeyboardMarkup:
+def build_lang_markup(lang_active, current_code, owner_id, mode_key):
     return InlineKeyboardMarkup(inline_keyboard=[
         [_toggle_button(DISABLE, ENABLE, "lang", lang_active, owner_id, mode_key)],
         [

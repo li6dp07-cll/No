@@ -1,5 +1,3 @@
-import logging
-
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import (
@@ -23,8 +21,6 @@ from Reply import (
     PORTRAIT,
 )
 from bToN import _style, _toggle_button
-
-log = logging.getLogger("voicebot")
 
 _BTN_LABELS = {
     "animation": {
@@ -75,11 +71,11 @@ _CROP_CALLBACKS = {
 _CROP_POS = {"crop_top": "top", "crop_bottom": "bottom"}
 
 
-def default_layout(kind: str) -> list[list[str]]:
-    return [row[:] for row in _DEFAULT_LAYOUT[kind]]
+def default_layout(kind):
+    return list(_DEFAULT_LAYOUT[kind])
 
 
-def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
+def _btn_display(kind, btn_id, settings):
     labels = _BTN_LABELS[kind]
     if btn_id == "crop_top":
         if kind == "note" and settings.get("crop_alt"):
@@ -94,16 +90,7 @@ def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
     return labels[btn_id]
 
 
-def _feature_button(
-    kind: str,
-    btn_id: str,
-    settings: dict,
-    owner_id: int,
-    mode_key: str,
-    is_active: bool,
-    selected: str | None,
-    edit_mode: bool,
-) -> InlineKeyboardButton:
+def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode):
     if edit_mode:
         if btn_id == selected:
             style = "success"
@@ -169,17 +156,8 @@ def _feature_button(
     return InlineKeyboardButton(text="?", callback_data="noop|0|0", style="danger")
 
 
-def _build_rows(
-    kind: str,
-    settings: dict,
-    owner_id: int,
-    mode_key: str,
-    is_active: bool,
-    layout: list[list[str]],
-    selected: str | None,
-    edit_mode: bool,
-) -> list[list[InlineKeyboardButton]]:
-    rows: list[list[InlineKeyboardButton]] = []
+def _build_rows(kind, settings, owner_id, mode_key, is_active, layout, selected, edit_mode):
+    rows = []
     for row in layout:
         buttons = [
             _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode)
@@ -190,14 +168,7 @@ def _build_rows(
     return rows
 
 
-def build_feature_markup(
-    kind: str,
-    settings: dict,
-    owner_id: int,
-    mode_key: str,
-    is_active: bool,
-    layout: list[list[str]] | None = None,
-) -> InlineKeyboardMarkup:
+def build_feature_markup(kind, settings, owner_id, mode_key, is_active, layout=None):
     resolved = layout or default_layout(kind)
     rows = _build_rows(kind, settings, owner_id, mode_key, is_active, resolved, None, False)
     rows.append([InlineKeyboardButton(
@@ -213,16 +184,7 @@ def build_feature_markup(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_layout_edit_markup(
-    kind: str,
-    settings: dict,
-    owner_id: int,
-    mode_key: str,
-    is_active: bool,
-    layout: list[list[str]],
-    selected: str | None,
-    moved: bool,
-) -> InlineKeyboardMarkup:
+def build_layout_edit_markup(kind, settings, owner_id, mode_key, is_active, layout, selected, moved):
     rows = _build_rows(kind, settings, owner_id, mode_key, is_active, layout, selected, True)
     rows.append([
         InlineKeyboardButton(text=ARROW_RIGHT, callback_data=f"layout_move:right|{owner_id}|{mode_key}", style="primary"),
@@ -244,35 +206,23 @@ def build_layout_edit_markup(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_animation_markup(
-    settings: dict,
-    owner_id: int,
-    mode_key: str,
-    is_active: bool,
-    layout: list[list[str]] | None = None,
-) -> InlineKeyboardMarkup:
+def build_animation_markup(settings, owner_id, mode_key, is_active, layout=None):
     return build_feature_markup("animation", settings, owner_id, mode_key, is_active, layout)
 
 
-def build_animation_dimensions_markup(settings: dict, owner_id: int, mode_key: str) -> InlineKeyboardMarkup:
+def build_animation_dimensions_markup(settings, owner_id, mode_key):
     return _feature_dimensions_markup(settings, owner_id, mode_key, "animation")
 
 
-def build_note_markup(
-    settings: dict,
-    owner_id: int,
-    mode_key: str,
-    is_active: bool,
-    layout: list[list[str]] | None = None,
-) -> InlineKeyboardMarkup:
+def build_note_markup(settings, owner_id, mode_key, is_active, layout=None):
     return build_feature_markup("note", settings, owner_id, mode_key, is_active, layout)
 
 
-def build_note_dimensions_markup(settings: dict, owner_id: int, mode_key: str) -> InlineKeyboardMarkup:
+def build_note_dimensions_markup(settings, owner_id, mode_key):
     return _feature_dimensions_markup(settings, owner_id, mode_key, "note")
 
 
-def _feature_dimensions_markup(settings: dict, owner_id: int, mode_key: str, prefix: str) -> InlineKeyboardMarkup:
+def _feature_dimensions_markup(settings, owner_id, mode_key, prefix):
     crop_ratio = settings.get("crop_ratio", "none")
     rows = [
         [

@@ -15,7 +15,7 @@ from yTdLp import download, download_merge, get_entries
 log = logging.getLogger("voicebot")
 
 
-async def check_is_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
+async def check_is_admin(bot, chat_id, user_id):
     try:
         member = await bot.get_chat_member(chat_id, user_id)
         return member.status in ("administrator", "creator")
@@ -44,7 +44,7 @@ async def _send(message, use_answer, text=None, **kwargs):
     return await message.reply(text, **kwargs)
 
 
-async def send_cached(file_id: str, message: Message, mode: str, use_answer: bool = False) -> bool:
+async def send_cached(file_id, message, mode, use_answer=False):
     try:
         if mode == "voice":
             await (message.answer_audio(file_id) if use_answer else message.reply_audio(file_id))
@@ -63,7 +63,7 @@ async def send_cached(file_id: str, message: Message, mode: str, use_answer: boo
         return False
 
 
-async def _send_default(info: dict, in_path: str, message: Message, entry_url: str, file_cache: FileIdCache, cache_settings: dict, fallback: str, use_answer: bool = False) -> bool:
+async def _send_default(info, in_path, message, entry_url, file_cache, cache_settings, fallback, use_answer=False):
     if cache_settings.get("send_as", "document") == "video":
         sent = await (message.answer_video(FSInputFile(in_path)) if use_answer else message.reply_video(FSInputFile(in_path)))
         if sent.video:
@@ -84,7 +84,7 @@ async def _send_default(info: dict, in_path: str, message: Message, entry_url: s
     return True
 
 
-async def _settings_for(mode: str, mode_key: str, default: DefaultSettings, animation: AnimationSettings, note: NoteSettings) -> dict | None:
+async def _settings_for(mode, mode_key, default, animation, note):
     if mode == "default":
         return await default.get(mode_key)
     if mode == "animation":
@@ -94,7 +94,7 @@ async def _settings_for(mode: str, mode_key: str, default: DefaultSettings, anim
     return None
 
 
-async def process_entry(entry, message, mode, temp_id, default, animation, note, file_cache, use_answer: bool = False) -> bool:
+async def process_entry(entry, message, mode, temp_id, default, animation, note, file_cache, use_answer=False):
     entry_url = entry.get("webpage_url") or entry.get("url")
     if not entry_url:
         return False
@@ -149,12 +149,12 @@ async def process_entry(entry, message, mode, temp_id, default, animation, note,
         cleanup(chat_id, user_id, message.bot.id, is_private, temp_id)
 
 
-async def process_url(message, bot, url, mode_key, mode, animation, note, default, file_cache, use_answer: bool = False) -> None:
+async def process_url(message, bot, url, mode_key, mode, animation, note, default, file_cache, use_answer=False):
     chat_id, _, _ = get_mode_key(message)
     accepted, waited = await queue.acquire(chat_id)
     if not accepted:
         return
-    wait_message: Message | None = None
+    wait_message = None
     try:
         if waited:
             wait_message = await _send(message, use_answer, WAIT_TEXT)

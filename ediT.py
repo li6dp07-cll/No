@@ -1,4 +1,3 @@
-import logging
 import mimetypes
 import os
 
@@ -7,7 +6,6 @@ from aiogram.types import FSInputFile, Message
 
 from Reply import EDIT_SEPARATOR_MSG
 
-log = logging.getLogger("voicebot")
 EDIT_STATE = {}
 
 _REPLIERS = {
@@ -31,7 +29,7 @@ _FILE_ID_KEYS = {
 _FORCED_EXT = {"voice": ".ogg", "note": ".mp4", "animation": ".mp4"}
 
 
-def _parse_time(value: str) -> float | None:
+def _parse_time(value):
     microseconds = 0.0
     if "." in value:
         main_part, micro_part = value.split(".", 1)
@@ -64,26 +62,26 @@ def _parse_time(value: str) -> float | None:
     return None
 
 
-def _ext_from_name(name: str | None) -> str | None:
+def _ext_from_name(name):
     if not name:
         return None
     return os.path.splitext(name)[1] or None
 
 
-def _ext_from_mime(mime_type: str | None) -> str | None:
+def _ext_from_mime(mime_type):
     if not mime_type:
         return None
     return mimetypes.guess_extension(mime_type) or None
 
 
-def _resolve_ext(file_name: str | None, mime_type: str | None) -> str | None:
+def _resolve_ext(file_name, mime_type):
     ext = _ext_from_name(file_name)
     if ext:
         return ext
     return _ext_from_mime(mime_type)
 
 
-def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
+def _extract_media(message):
     if message.voice:
         return "voice", message.voice.file_id, ".ogg"
     if message.audio:
@@ -105,18 +103,18 @@ def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
     return None
 
 
-def _reply_cached(message: Message, media_type: str, file_id: str):
+def _reply_cached(message, media_type, file_id):
     return _REPLIERS[media_type](message, file_id)
 
 
-def _send_file(message: Message, media_type: str, path: str):
+def _send_file(message, media_type, path):
     return _reply_cached(message, media_type, FSInputFile(path))
 
 
-def _file_id_of(sent, media_type: str) -> str:
+def _file_id_of(sent, media_type):
     return getattr(sent, _FILE_ID_KEYS[media_type]).file_id
 
 
-async def set_edit_state(message: Message, bot: Bot) -> None:
+async def set_edit_state(message, bot):
     reply_message = await message.reply(EDIT_SEPARATOR_MSG)
     EDIT_STATE[message.from_user.id] = {"msg": message.reply_to_message, "prompt": reply_message}

@@ -1,4 +1,3 @@
-import logging
 import os
 import random
 import re
@@ -22,10 +21,8 @@ from ediT import (
     _send_file,
 )
 
-log = logging.getLogger("voicebot")
 
-
-def _parse_segments(text_value: str) -> tuple[str, str] | None:
+def _parse_segments(text_value):
     clean_text = re.sub(r"[/\-]", " ", text_value)
     segments = [segment for segment in clean_text.split() if segment]
 
@@ -47,7 +44,7 @@ def _parse_segments(text_value: str) -> tuple[str, str] | None:
     return None
 
 
-def _trim_func_for(media_type: str, src_ext: str | None):
+def _trim_func_for(media_type):
     if media_type == "voice":
         return _trim_voice_reencode
     if media_type in ("note", "animation"):
@@ -55,7 +52,7 @@ def _trim_func_for(media_type: str, src_ext: str | None):
     return _trim
 
 
-async def _handle_cached_edit(message, media_type, cached, prompt_message) -> bool:
+async def _handle_cached_edit(message, media_type, cached, prompt_message):
     try:
         await _reply_cached(message, media_type, cached)
         await safe_delete(prompt_message)
@@ -64,7 +61,7 @@ async def _handle_cached_edit(message, media_type, cached, prompt_message) -> bo
         return False
 
 
-async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCache) -> bool:
+async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCache):
     user_id = message.from_user.id
     if user_id not in EDIT_STATE:
         return False
@@ -110,7 +107,7 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
 
         forced = _FORCED_EXT.get(media_type, src_ext)
         out_path = os.path.join(workdir, f"{base}{forced}")
-        trim_func = _trim_func_for(media_type, src_ext)
+        trim_func = _trim_func_for(media_type)
         success = await run_ffmpeg_op(message, trim_func, in_path, out_path, start_value, end_value)
         if success:
             sent = await _send_file(message, media_type, out_path)

@@ -6,7 +6,7 @@ import yt_dlp
 MAX_FILESIZE = 48 * 1024 * 1024
 
 
-def _extract_entries(url: str) -> list[dict]:
+def _extract_entries(url):
     options = {"quiet": True, "no_warnings": True, "extract_flat": True, "noplaylist": False}
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -15,7 +15,7 @@ def _extract_entries(url: str) -> list[dict]:
     return [info]
 
 
-def _download(url: str, base: str, format_spec: str) -> tuple[dict, str]:
+def _download(url, base, format_spec):
     options = {
         "format": format_spec,
         "outtmpl": base + ".%(ext)s",
@@ -32,13 +32,13 @@ def _download(url: str, base: str, format_spec: str) -> tuple[dict, str]:
         return info, path
 
 
-async def get_entries(url: str) -> list[dict]:
+async def get_entries(url):
     return await asyncio.to_thread(_extract_entries, url)
 
 
-async def download(url: str, base: str) -> tuple[dict, str]:
+async def download(url, base):
     return await asyncio.to_thread(_download, url, base, "ba/b")
 
 
-async def download_merge(url: str, base: str) -> tuple[dict, str]:
+async def download_merge(url, base):
     return await asyncio.to_thread(_download, url, base, "bv+ba/b")
