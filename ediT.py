@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 import os
 
 from aiogram import Bot
@@ -15,6 +16,7 @@ _REPLIERS = {
     "animation": lambda message, file_id: message.reply_animation(file_id),
     "document": lambda message, file_id: message.reply_document(file_id),
     "video": lambda message, file_id: message.reply_video(file_id),
+    "audio": lambda message, file_id: message.reply_audio(file_id),
 }
 
 _FILE_ID_KEYS = {
@@ -23,6 +25,7 @@ _FILE_ID_KEYS = {
     "animation": "animation",
     "document": "document",
     "video": "video",
+    "audio": "audio",
 }
 
 _FORCED_EXT = {"voice": ".ogg", "note": ".mp4", "animation": ".mp4"}
@@ -67,17 +70,38 @@ def _ext_from_name(name: str | None) -> str | None:
     return os.path.splitext(name)[1] or None
 
 
+def _ext_from_mime(mime_type: str | None) -> str | None:
+    if not mime_type:
+        return None
+    return mimetypes.guess_extension(mime_type) or None
+
+
+def _resolve_ext(file_name: str | None, mime_type: str | None) -> str | None:
+    ext = _ext_from_name(file_name)
+    if ext:
+        return ext
+    return _ext_from_mime(mime_type)
+
+
 def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
     if message.voice:
         return "voice", message.voice.file_id, ".ogg"
+    if message.audio:
+        return "audio", message.audio.file_id, _resolve_ext(
+            message.audio.file_name, message.audio.mime_type
+        )
     if message.video_note:
         return "note", message.video_note.file_id, ".mp4"
     if message.video:
-        return "video", message.video.file_id, _ext_from_name(message.video.file_name)
+        return "video", message.video.file_id, _resolve_ext(
+            message.video.file_name, message.video.mime_type
+        )
     if message.animation:
         return "animation", message.animation.file_id, ".mp4"
     if message.document:
-        return "document", message.document.file_id, _ext_from_name(message.document.file_name)
+        return "document", message.document.file_id, _resolve_ext(
+            message.document.file_name, message.document.mime_type
+        )
     return None
 
 

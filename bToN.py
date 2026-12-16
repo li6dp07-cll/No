@@ -8,11 +8,11 @@ from Reply import (
     CLEAN_TOGGLE,
     DEFAULT_SEND_DOCUMENT,
     DEFAULT_SEND_VIDEO,
+    DISABLE,
+    ENABLE,
     INTRUDER_ALLOW,
     INTRUDER_DENY,
     LANG_BACK,
-    LANG_DISABLE,
-    LANG_ENABLE,
     LANG_ENG,
     LANG_RUS,
     MODE_ANIMATION,
@@ -150,7 +150,7 @@ def build_mode_markup(current_mode, lang_active, owner_id, mode_key, is_private,
 def build_default_markup(settings, owner_id, mode_key, is_active) -> InlineKeyboardMarkup:
     send_as = settings.get("send_as", "document")
     return InlineKeyboardMarkup(inline_keyboard=[
-        [_toggle_button(LANG_DISABLE, LANG_ENABLE, "default", is_active, owner_id, mode_key)],
+        [_toggle_button(DISABLE, ENABLE, "default", is_active, owner_id, mode_key)],
         [
             InlineKeyboardButton(
                 text=DEFAULT_SEND_DOCUMENT,
@@ -169,7 +169,7 @@ def build_default_markup(settings, owner_id, mode_key, is_active) -> InlineKeybo
 
 def build_lang_markup(lang_active, current_code, owner_id, mode_key) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [_toggle_button(LANG_DISABLE, LANG_ENABLE, "lang", lang_active, owner_id, mode_key)],
+        [_toggle_button(DISABLE, ENABLE, "lang", lang_active, owner_id, mode_key)],
         [
             InlineKeyboardButton(
                 text=LANG_ENG,

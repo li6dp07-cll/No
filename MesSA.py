@@ -14,12 +14,6 @@ from yTdLp import download, download_merge, get_entries
 
 log = logging.getLogger("voicebot")
 
-_REPLIERS = {
-    "voice": lambda message, file_id: message.reply_audio(file_id),
-    "note": lambda message, file_id: message.reply_video_note(file_id),
-    "animation": lambda message, file_id: message.reply_animation(file_id),
-}
-
 
 async def check_is_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
     try:

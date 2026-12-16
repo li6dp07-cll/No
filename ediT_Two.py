@@ -25,6 +25,45 @@ from ediT import (
 log = logging.getLogger("voicebot")
 
 
+def _parse_segments(text_value: str) -> tuple[str, str] | None:
+    clean_text = re.sub(r"[/\-]", " ", text_value)
+    segments = [segment for segment in clean_text.split() if segment]
+
+    if len(segments) == 1:
+        end_value = segments[0].strip()
+        if _parse_time(end_value) is None:
+            return None
+        return "0", end_value
+
+    if len(segments) == 2:
+        if "/" in text_value or "-" in text_value:
+            if not re.search(r"\s[/\-]\s", text_value):
+                return None
+        start_value, end_value = segments[0].strip(), segments[1].strip()
+        if _parse_time(start_value) is None or _parse_time(end_value) is None:
+            return None
+        return start_value, end_value
+
+    return None
+
+
+def _trim_func_for(media_type: str, src_ext: str | None):
+    if media_type == "voice":
+        return _trim_voice_reencode
+    if media_type in ("note", "animation"):
+        return _trim_reencode
+    return _trim
+
+
+async def _handle_cached_edit(message, media_type, cached, prompt_message) -> bool:
+    try:
+        await _reply_cached(message, media_type, cached)
+        await safe_delete(prompt_message)
+        return True
+    except Exception:
+        return False
+
+
 async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCache) -> bool:
     user_id = message.from_user.id
     if user_id not in EDIT_STATE:
@@ -38,38 +77,23 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
         return False
     media_type, file_id, src_ext = media
 
-    if src_ext is None and media_type in ("video", "document"):
+    if src_ext is None and media_type in ("video", "document", "audio"):
         await message.reply(EDIT_FAIL_MSG)
         return True
 
-    text_value = message.text.strip()
-    clean_text = re.sub(r"[/\-]", " ", text_value)
-    segments = [segment for segment in clean_text.split() if segment]
-
-    if len(segments) == 1:
-        start_value, end_value = "0", segments[0].strip()
-        if _parse_time(end_value) is None:
-            await message.reply(EDIT_SEPARATOR_MSG)
-            return True
-    elif len(segments) == 2:
-        start_value, end_value = segments[0].strip(), segments[1].strip()
-        if _parse_time(start_value) is None or _parse_time(end_value) is None:
-            await message.reply(EDIT_SEPARATOR_MSG)
-            return True
-    else:
+    parsed = _parse_segments(message.text.strip())
+    if parsed is None:
         await message.reply(EDIT_SEPARATOR_MSG)
         return True
+    start_value, end_value = parsed
 
     detail = f"{start_value}:{end_value}"
     action = f"edit_{media_type}"
     cached = await file_cache.get_by_source(file_id, action, detail)
     if cached:
-        try:
-            await _reply_cached(message, media_type, cached)
-            await safe_delete(prompt_message)
+        if await _handle_cached_edit(message, media_type, cached, prompt_message):
             return True
-        except Exception:
-            await file_cache.delete_by_source(file_id, action, detail)
+        await file_cache.delete_by_source(file_id, action, detail)
 
     await safe_delete(prompt_message)
 
@@ -86,12 +110,7 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
 
         forced = _FORCED_EXT.get(media_type, src_ext)
         out_path = os.path.join(workdir, f"{base}{forced}")
-        if media_type == "voice":
-            trim_func = _trim_voice_reencode
-        elif media_type in ("note", "animation"):
-            trim_func = _trim_reencode
-        else:
-            trim_func = _trim
+        trim_func = _trim_func_for(media_type, src_ext)
         success = await run_ffmpeg_op(message, trim_func, in_path, out_path, start_value, end_value)
         if success:
             sent = await _send_file(message, media_type, out_path)

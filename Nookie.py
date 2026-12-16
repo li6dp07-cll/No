@@ -33,6 +33,7 @@ from bToN import (
 from bToN_Two import (
     build_animation_markup,
     build_note_markup,
+    default_layout,
 )
 from cAsh import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import set_edit_state
@@ -101,15 +102,17 @@ async def notify_intruder(bot, message, target_id: int, admin_ids: list[int]) ->
     )
 
 
-async def _open_section(message, bot, text, user_id, mode_key, modes, adt, animation, note, default, lang, lang_code, is_private):
+async def _open_section(message, bot, text, user_id, mode_key, modes, adt, animation, note, default, lang, lang_code, is_private, btn_layout):
     current_mode = await modes.get(mode_key)
     if text == MODE_ANIMATION:
+        layout = await btn_layout.get("animation", mode_key) or default_layout("animation")
         markup = build_animation_markup(
-            await animation.get(mode_key), user_id, mode_key, current_mode == "animation"
+            await animation.get(mode_key), user_id, mode_key, current_mode == "animation", layout
         )
     elif text == MODE_NOTE:
+        layout = await btn_layout.get("note", mode_key) or default_layout("note")
         markup = build_note_markup(
-            await note.get(mode_key), user_id, mode_key, current_mode == "note"
+            await note.get(mode_key), user_id, mode_key, current_mode == "note", layout
         )
     elif text == MODE_DEFAULT:
         markup = build_default_markup(
@@ -126,7 +129,7 @@ async def _open_section(message, bot, text, user_id, mode_key, modes, adt, anima
         await adt.save_messages(mode_key, old_messages)
 
 
-async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids) -> None:
+async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids) -> None:
     if message.chat.type == "channel":
         return
 
@@ -190,7 +193,7 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
         if is_private or await check_is_admin(bot, chat_id, user_id):
             await _open_section(
                 message, bot, text, user_id, mode_key,
-                modes, adt, animation, note, default, lang, lang_code, is_private,
+                modes, adt, animation, note, default, lang, lang_code, is_private, btn_layout,
             )
             return
 
@@ -205,24 +208,24 @@ async def handle_message(message: Message, bot, counter, modes, adt, lang, lang_
         await message.reply(RANDOM_REPLIES[index], reply_markup=await _random_markup(btn_cycle, chat_id))
 
 
-def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids):
+def make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids):
     async def on_message(message, bot):
         return await handle_message(
             message, bot, counter, modes, adt, lang, lang_code,
-            btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids,
+            btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids,
         )
 
     async def on_callback(callback):
         return await Nookie_Two.handle_callback(
             callback, modes, adt, lang, lang_code,
             animation, note, default, allowed, restrict, clean, admin_ids,
-            counter, btn_cycle, file_cache, pending, handle_message,
+            counter, btn_cycle, file_cache, pending, btn_layout, btn_edit, handle_message,
         )
 
     return on_message, on_callback
 
 
-def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids):
-    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids)
+def register(dispatcher, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids):
+    handler, callback = make_handler(counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, btn_layout, btn_edit, admin_ids)
     dispatcher.message.register(handler, F.text)
     dispatcher.callback_query.register(callback)

@@ -108,7 +108,7 @@ def make_name(info: dict, fallback: str) -> str:
     else:
         name = fallback
 
-    return name[:120].rstrip() or fallback
+    return name.rstrip() or fallback
 
 
 async def process_translation(text: str, dest: str) -> str | None:

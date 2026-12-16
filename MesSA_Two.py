@@ -10,6 +10,7 @@ from Reply import (
     LINK_FAIL_TEXT,
     MEDIA_ANIMATION,
     MEDIA_AUDIO,
+    MEDIA_AUDIO_FILE,
     MEDIA_DOC,
     MEDIA_NOTE,
     MEDIA_VIDEO,
@@ -34,6 +35,7 @@ _SOURCE_NAMES = {
     "video": MEDIA_VIDEO,
     "video_note": MEDIA_NOTE,
     "document": MEDIA_DOC,
+    "audio": MEDIA_AUDIO_FILE,
 }
 
 _TARGET_NAMES = {
@@ -76,21 +78,66 @@ def _voice_allowed(reply, media) -> bool:
     return True
 
 
-async def handle_media_request(message: Message, bot: Bot, text: str, animation: AnimationSettings, note: NoteSettings, file_cache: FileIdCache) -> bool:
+def _reject_request(text: str, reply, media, is_video: bool) -> bool:
+    if text == MODE_NOTE and not is_video:
+        return True
+    if text == MODE_ANIMATION and not is_video:
+        return True
+    if text == MODE_VOICE and not _voice_allowed(reply, media):
+        return True
+    return False
+
+
+async def _send_cached_reply(message: Message, text: str, cached: str) -> None:
+    if text == MODE_VOICE:
+        await message.reply_audio(cached)
+    else:
+        await message.reply_video_note(cached)
+
+
+async def _send_converted(message: Message, text: str, out_path: str, settings: dict | None) -> str | None:
+    if text == MODE_ANIMATION:
+        sent = await message.reply_animation(FSInputFile(out_path))
+        return sent.animation.file_id
+    if text == MODE_NOTE:
+        sent = await message.reply_video_note(FSInputFile(out_path))
+        return sent.video_note.file_id
+    sent = await message.reply_voice(FSInputFile(out_path))
+    return sent.voice.file_id
+
+
+async def _run_conversion(message, text, in_path, out_path, settings) -> bool:
+    if text == MODE_ANIMATION:
+        return await run_ffmpeg_op(message, to_animation, in_path, out_path, settings)
+    if text == MODE_NOTE:
+        return await run_ffmpeg_op(message, to_note_trim, in_path, out_path, "0", None, settings)
+    return await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path)
+
+
+def _out_ext(text: str) -> str:
+    if text == MODE_VOICE:
+        return ".ogg"
+    return ".mp4"
+
+
+async def handle_media_request(
+    message: Message,
+    bot: Bot,
+    text: str,
+    animation: AnimationSettings,
+    note: NoteSettings,
+    file_cache: FileIdCache,
+) -> bool:
     reply = message.reply_to_message
     extracted = _media_and_kind(reply)
     if not extracted:
         return False
     media, is_video = extracted
+
+    if _reject_request(text, reply, media, is_video):
+        return False
+
     source_name = _source_name(reply)
-
-    if text == MODE_NOTE and not is_video:
-        return False
-    if text == MODE_ANIMATION and not is_video:
-        return False
-    if text == MODE_VOICE and not _voice_allowed(reply, media):
-        return False
-
     is_note = text == MODE_NOTE
     is_animation = text == MODE_ANIMATION
     media_file_id = media.file_id
@@ -106,18 +153,17 @@ async def handle_media_request(message: Message, bot: Bot, text: str, animation:
         settings = None
 
     if not is_animation:
+        cache_settings = None if mode_name == "voice" else settings
         cached = await file_cache.get_by_source(
-            media_file_id, f"direct_{text}", detail,
-            None if mode_name == "voice" else settings, mode_name,
+            media_file_id, f"direct_{text}", detail, cache_settings, mode_name,
         )
         if cached:
             try:
-                await (message.reply_audio(cached) if text == MODE_VOICE else message.reply_video_note(cached))
+                await _send_cached_reply(message, text, cached)
                 return True
             except Exception:
                 await file_cache.delete_by_source(
-                    media_file_id, f"direct_{text}", detail,
-                    None if mode_name == "voice" else settings, mode_name,
+                    media_file_id, f"direct_{text}", detail, cache_settings, mode_name,
                 )
 
     wait_text = CONVERT_WAIT_MSG.format(source_name, _TARGET_NAMES[text])
@@ -132,33 +178,18 @@ async def handle_media_request(message: Message, bot: Bot, text: str, animation:
         telegram_file = await bot.get_file(media.file_id)
         await bot.download_file(telegram_file.file_path, in_path)
 
-        if is_animation:
-            out_path = os.path.join(workdir, f"{base}.mp4")
-            if await run_ffmpeg_op(message, to_animation, in_path, out_path, settings) and os.path.exists(out_path):
-                sent = await message.reply_animation(FSInputFile(out_path))
-                await file_cache.set_by_source(
-                    media_file_id, f"direct_{text}", detail, sent.animation.file_id, settings, mode_name,
-                )
-            else:
-                await message.reply(LINK_FAIL_TEXT)
-        elif is_note:
-            out_path = os.path.join(workdir, f"{base}.mp4")
-            if await run_ffmpeg_op(message, to_note_trim, in_path, out_path, "0", None, settings):
-                sent = await message.reply_video_note(FSInputFile(out_path))
-                await file_cache.set_by_source(
-                    media_file_id, f"direct_{text}", detail, sent.video_note.file_id, settings, mode_name,
-                )
-            else:
-                await message.reply(LINK_FAIL_TEXT)
+        out_path = os.path.join(workdir, f"{base}{_out_ext(text)}")
+        if await _run_conversion(message, text, in_path, out_path, settings):
+            file_id = await _send_converted(message, text, out_path, settings)
+            cache_settings = None if mode_name == "voice" else settings
+            await file_cache.set_by_source(
+                media_file_id, f"direct_{text}", detail, file_id, cache_settings, mode_name,
+            )
         else:
-            out_path = os.path.join(workdir, f"{base}.ogg")
-            if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path):
-                sent = await message.reply_voice(FSInputFile(out_path))
-                await file_cache.set_by_source(
-                    media_file_id, f"direct_{text}", detail, sent.voice.file_id, None, mode_name,
-                )
-            else:
+            if text == MODE_VOICE:
                 await message.reply(NO_AUDIO_MSG.format(source_name))
+            else:
+                await message.reply(LINK_FAIL_TEXT)
     except Exception as exc:
         log.warning("media failed %s: %s", message.message_id, exc)
         await message.reply(LINK_FAIL_TEXT)
@@ -169,18 +200,19 @@ async def handle_media_request(message: Message, bot: Bot, text: str, animation:
 
 
 async def handle_admin_logic(message, bot, mode_key, adt) -> bool:
-    if message.chat.type in ("group", "supergroup"):
-        user_id = message.from_user.id if message.from_user else 0
-        if not await check_is_admin(bot, message.chat.id, user_id):
-            return False
-        old_messages = await adt.get_messages(mode_key)
-        if len(old_messages) >= 3:
-            old = old_messages.pop(0)
-            try:
-                await bot.delete_message(message.chat.id, old)
-            except Exception:
-                pass
-        await adt.save_messages(mode_key, old_messages)
+    if message.chat.type not in ("group", "supergroup"):
+        return True
+    user_id = message.from_user.id if message.from_user else 0
+    if not await check_is_admin(bot, message.chat.id, user_id):
+        return False
+    old_messages = await adt.get_messages(mode_key)
+    if len(old_messages) >= 3:
+        old = old_messages.pop(0)
+        try:
+            await bot.delete_message(message.chat.id, old)
+        except Exception:
+            pass
+    await adt.save_messages(mode_key, old_messages)
     return True
 
 
@@ -189,9 +221,11 @@ async def handle_translation_logic(text, mode_key, lang_code) -> str | None:
         fixed_text = fix_format(text)
         if fixed_text != text:
             return fixed_text
-    elif any(char.isalpha() for char in text):
-        code = await lang_code.get(mode_key)
-        fixed_text = await process_translation(text, code)
-        if fixed_text:
-            return fixed_text
+        return None
+    if not any(char.isalpha() for char in text):
+        return None
+    code = await lang_code.get(mode_key)
+    fixed_text = await process_translation(text, code)
+    if fixed_text:
+        return fixed_text
     return None

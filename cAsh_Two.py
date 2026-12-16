@@ -1,74 +1,99 @@
+import json
+from dataclasses import dataclass
+
 from cAsh import CACHE_PREFIX, FILE_ID_TTL, RedisBase, _build, _hash_key
 
 
+@dataclass
+class FlagState:
+    enabled: bool = False
+    landscape: bool = False
+    portrait: bool = False
+    flip_left: bool = False
+    flip_right: bool = False
+    double_rotate: bool = False
+    crop_ratio: str = "none"
+    crop_type: str = "none"
+    crop_pos: str = "center"
+    crop_alt: bool = False
+
+    def to_flags(self) -> str:
+        return ",".join([
+            "1" if self.enabled else "0",
+            "1" if self.landscape else "0",
+            "1" if self.portrait else "0",
+            "1" if self.flip_left else "0",
+            "1" if self.flip_right else "0",
+            "1" if self.double_rotate else "0",
+            self.crop_ratio,
+            self.crop_type,
+            self.crop_pos,
+            "1" if self.crop_alt else "0",
+        ])
+
+    def to_dict(self) -> dict:
+        return {
+            "enabled": self.enabled,
+            "landscape": self.landscape,
+            "portrait": self.portrait,
+            "flip_left": self.flip_left,
+            "flip_right": self.flip_right,
+            "double_rotate": self.double_rotate,
+            "crop_ratio": self.crop_ratio,
+            "crop_type": self.crop_type,
+            "crop_pos": self.crop_pos,
+            "crop_alt": self.crop_alt,
+        }
+
+
 def _encode_flags(settings: dict) -> str:
-    return ",".join([
-        "1" if settings["enabled"] else "0",
-        "1" if settings["landscape"] else "0",
-        "1" if settings["portrait"] else "0",
-        "1" if settings["flip_left"] else "0",
-        "1" if settings["flip_right"] else "0",
-        "1" if settings.get("double_rotate") else "0",
-        settings.get("crop_ratio", "none"),
-        settings.get("crop_type", "none"),
-        settings.get("crop_pos", "center"),
-        "1" if settings.get("crop_alt") else "0",
-    ])
+    state = FlagState(
+        enabled=settings["enabled"],
+        landscape=settings["landscape"],
+        portrait=settings["portrait"],
+        flip_left=settings["flip_left"],
+        flip_right=settings["flip_right"],
+        double_rotate=settings.get("double_rotate", False),
+        crop_ratio=settings.get("crop_ratio", "none"),
+        crop_type=settings.get("crop_type", "none"),
+        crop_pos=settings.get("crop_pos", "center"),
+        crop_alt=settings.get("crop_alt", False),
+    )
+    return state.to_flags()
 
 
 def _decode_flags(value: str) -> dict:
     parts = value.split(",")
-    base = {
-        "enabled": False,
-        "landscape": False,
-        "portrait": False,
-        "flip_left": False,
-        "flip_right": False,
-        "double_rotate": False,
-        "crop_ratio": "none",
-        "crop_type": "none",
-        "crop_pos": "center",
-        "crop_alt": False,
-    }
+    state = FlagState()
     if len(parts) < 6:
-        return base
-    base.update({
-        "enabled": parts[0] == "1",
-        "landscape": parts[1] == "1",
-        "portrait": parts[2] == "1",
-        "flip_left": parts[3] == "1",
-        "flip_right": parts[4] == "1",
-    })
+        return state.to_dict()
+
+    state.enabled = parts[0] == "1"
+    state.landscape = parts[1] == "1"
+    state.portrait = parts[2] == "1"
+    state.flip_left = parts[3] == "1"
+    state.flip_right = parts[4] == "1"
+
     if len(parts) >= 8:
-        base["double_rotate"] = parts[5] == "1"
-        base["crop_ratio"] = parts[6] if parts[6] != "none" else "none"
-        base["crop_type"] = parts[7] if parts[7] != "none" else "none"
+        state.double_rotate = parts[5] == "1"
+        state.crop_ratio = parts[6] if parts[6] != "none" else "none"
+        state.crop_type = parts[7] if parts[7] != "none" else "none"
         if len(parts) >= 9:
             pos = parts[8]
-            base["crop_pos"] = pos if pos in ("center", "top", "bottom") else "center"
+            state.crop_pos = pos if pos in ("center", "top", "bottom") else "center"
         if len(parts) >= 10:
-            base["crop_alt"] = parts[9] == "1"
+            state.crop_alt = parts[9] == "1"
     elif len(parts) == 7:
-        base["crop_ratio"] = parts[5] if parts[5] != "none" else "none"
-        base["crop_type"] = parts[6] if parts[6] != "none" else "none"
+        state.crop_ratio = parts[5] if parts[5] != "none" else "none"
+        state.crop_type = parts[6] if parts[6] != "none" else "none"
     else:
-        base["crop_ratio"] = parts[5] if parts[5] != "none" else "none"
-    return base
+        state.crop_ratio = parts[5] if parts[5] != "none" else "none"
+
+    return state.to_dict()
 
 
 def _default_flags() -> dict:
-    return {
-        "enabled": False,
-        "landscape": False,
-        "portrait": False,
-        "flip_left": False,
-        "flip_right": False,
-        "double_rotate": False,
-        "crop_ratio": "none",
-        "crop_type": "none",
-        "crop_pos": "center",
-        "crop_alt": False,
-    }
+    return FlagState().to_dict()
 
 
 class FlagSettings(RedisBase):
@@ -191,6 +216,41 @@ class CleanStorage(RedisBase):
         await self._set(CACHE_PREFIX + f"clean:{mode_key}", "1" if active else "0")
 
 
+class BtnLayoutStorage(RedisBase):
+    async def get(self, kind: str, mode_key: str) -> list[list[str]] | None:
+        value = await self._get(CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}")
+        if not value:
+            return None
+        try:
+            return json.loads(value)
+        except Exception:
+            return None
+
+    async def set(self, kind: str, mode_key: str, layout: list[list[str]]) -> None:
+        await self._set(CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}", json.dumps(layout))
+
+
+class BtnEditStorage(RedisBase):
+    async def get(self, kind: str, mode_key: str) -> dict:
+        value = await self._get(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}")
+        if not value:
+            return {"selected": None, "moved": False}
+        try:
+            data = json.loads(value)
+            return {
+                "selected": data.get("selected"),
+                "moved": bool(data.get("moved", False)),
+            }
+        except Exception:
+            return {"selected": None, "moved": False}
+
+    async def set(self, kind: str, mode_key: str, state: dict) -> None:
+        await self._set(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}", json.dumps(state))
+
+    async def clear(self, kind: str, mode_key: str) -> None:
+        await self._del(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}")
+
+
 def build_animation(url: str | None) -> AnimationSettings:
     return _build(AnimationSettings, url)
 
@@ -221,3 +281,11 @@ def build_restrict(url: str | None) -> RestrictStorage:
 
 def build_clean(url: str | None) -> CleanStorage:
     return _build(CleanStorage, url)
+
+
+def build_btn_layout(url: str | None) -> BtnLayoutStorage:
+    return _build(BtnLayoutStorage, url)
+
+
+def build_btn_edit(url: str | None) -> BtnEditStorage:
+    return _build(BtnEditStorage, url)
