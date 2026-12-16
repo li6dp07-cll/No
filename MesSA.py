@@ -295,19 +295,22 @@ async def process_url(
         loop = asyncio.get_running_loop()
 
         def _progress_hook(d):
-            if d.get("status") != "downloading":
-                return
-            total = d.get("total_bytes") or d.get("total_bytes_estimate")
-            if not total:
-                return
-            pct = int(d.get("downloaded_bytes", 0) * 100 / total)
-            bucket = pct // 25
-            if bucket <= _progress_hook.last:
-                return
-            _progress_hook.last = bucket
-            asyncio.run_coroutine_threadsafe(
-                status.edit_text(PROGRESS_TEXT.format(pct)), loop
-            )
+            try:
+                if d.get("status") != "downloading":
+                    return
+                total = d.get("total_bytes") or d.get("total_bytes_estimate")
+                if not total:
+                    return
+                pct = int(d.get("downloaded_bytes", 0) * 100 / total)
+                bucket = pct // 25
+                if bucket <= _progress_hook.last:
+                    return
+                _progress_hook.last = bucket
+                asyncio.run_coroutine_threadsafe(
+                    status.edit_text(PROGRESS_TEXT.format(pct)), loop
+                )
+            except Exception:
+                pass
 
         _progress_hook.last = -1
         failed = True
