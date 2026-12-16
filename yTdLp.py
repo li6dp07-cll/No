@@ -7,7 +7,12 @@ MAX_FILESIZE = 48 * 1024 * 1024
 
 
 def _extract_entries(url: str) -> list[dict]:
-    options = {"quiet": True, "no_warnings": True, "extract_flat": True, "noplaylist": False}
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "extract_flat": True,
+        "noplaylist": False,
+    }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=False)
     if "entries" in info:
@@ -16,7 +21,14 @@ def _extract_entries(url: str) -> list[dict]:
 
 
 def _download(url: str, base: str, format_spec: str) -> tuple[dict, str]:
-    options = {"format": format_spec, "outtmpl": base + ".%(ext)s", "quiet": True, "no_warnings": True, "noplaylist": True, "max_filesize": MAX_FILESIZE}
+    options = {
+        "format": format_spec,
+        "outtmpl": base + ".%(ext)s",
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "max_filesize": MAX_FILESIZE,
+    }
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
         path = ydl.prepare_filename(info)

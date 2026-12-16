@@ -6,9 +6,21 @@ from aiogram import Bot
 from aiogram.types import FSInputFile, Message
 
 from Reply import (
-    CONVERT_WAIT_MSG, LINK_FAIL_TEXT, MEDIA_ANIMATION, MEDIA_AUDIO, MEDIA_AUDIO_FILE,
-    MEDIA_DOC, MEDIA_NOTE, MEDIA_VIDEO, MODE_ANIMATION, MODE_NOTE, MODE_VOICE,
-    NO_AUDIO_MSG, TARGET_ANIMATION, TARGET_NOTE, TARGET_VOICE,
+    CONVERT_WAIT_MSG,
+    LINK_FAIL_TEXT,
+    MEDIA_ANIMATION,
+    MEDIA_AUDIO,
+    MEDIA_AUDIO_FILE,
+    MEDIA_DOC,
+    MEDIA_NOTE,
+    MEDIA_VIDEO,
+    MODE_ANIMATION,
+    MODE_NOTE,
+    MODE_VOICE,
+    NO_AUDIO_MSG,
+    TARGET_ANIMATION,
+    TARGET_NOTE,
+    TARGET_VOICE,
 )
 from MesSA import check_is_admin, run_ffmpeg_op
 from cAsh import get_mode_key, safe_delete
@@ -19,11 +31,22 @@ from TrANs import cleanup, fix_format, has_formatting_chars, process_translation
 log = logging.getLogger("voicebot")
 
 _SOURCE_NAMES = {
-    "animation": MEDIA_ANIMATION, "video": MEDIA_VIDEO, "video_note": MEDIA_NOTE,
-    "document": MEDIA_DOC, "audio": MEDIA_AUDIO_FILE,
+    "animation": MEDIA_ANIMATION,
+    "video": MEDIA_VIDEO,
+    "video_note": MEDIA_NOTE,
+    "document": MEDIA_DOC,
+    "audio": MEDIA_AUDIO_FILE,
 }
-_TARGET_NAMES = {MODE_NOTE: TARGET_NOTE, MODE_ANIMATION: TARGET_ANIMATION, MODE_VOICE: TARGET_VOICE}
-_MODE_NAMES = {MODE_VOICE: "voice", MODE_NOTE: "note", MODE_ANIMATION: "animation"}
+_TARGET_NAMES = {
+    MODE_NOTE: TARGET_NOTE,
+    MODE_ANIMATION: TARGET_ANIMATION,
+    MODE_VOICE: TARGET_VOICE,
+}
+_MODE_NAMES = {
+    MODE_VOICE: "voice",
+    MODE_NOTE: "note",
+    MODE_ANIMATION: "animation",
+}
 
 
 def _source_name(reply) -> str:
@@ -34,8 +57,24 @@ def _source_name(reply) -> str:
 
 
 def _media_and_kind(reply) -> tuple[object, bool] | None:
-    is_video = bool(reply.video or reply.video_note or reply.animation or (reply.document and reply.document.mime_type and "video" in reply.document.mime_type))
-    media = reply.video or reply.video_note or reply.animation or reply.document or reply.audio or reply.voice
+    is_video = bool(
+        reply.video
+        or reply.video_note
+        or reply.animation
+        or (
+            reply.document
+            and reply.document.mime_type
+            and "video" in reply.document.mime_type
+        )
+    )
+    media = (
+        reply.video
+        or reply.video_note
+        or reply.animation
+        or reply.document
+        or reply.audio
+        or reply.voice
+    )
     if not media:
         return None
     return media, is_video
@@ -50,7 +89,14 @@ def _voice_allowed(reply, media) -> bool:
     return True
 
 
-async def handle_media_request(message: Message, bot: Bot, text: str, animation: AnimationSettings, note: NoteSettings, file_cache: FileIdCache) -> bool:
+async def handle_media_request(
+    message: Message,
+    bot: Bot,
+    text: str,
+    animation: AnimationSettings,
+    note: NoteSettings,
+    file_cache: FileIdCache,
+) -> bool:
     reply = message.reply_to_message
     extracted = _media_and_kind(reply)
     if not extracted:
@@ -76,13 +122,29 @@ async def handle_media_request(message: Message, bot: Bot, text: str, animation:
     else:
         settings = None
     if not is_animation:
-        cached = await file_cache.get_by_source(media_file_id, f"direct_{text}", detail, None if mode_name == "voice" else settings, mode_name)
+        cached = await file_cache.get_by_source(
+            media_file_id,
+            f"direct_{text}",
+            detail,
+            None if mode_name == "voice" else settings,
+            mode_name,
+        )
         if cached:
             try:
-                await (message.reply_audio(cached) if text == MODE_VOICE else message.reply_video_note(cached))
+                await (
+                    message.reply_audio(cached)
+                    if text == MODE_VOICE
+                    else message.reply_video_note(cached)
+                )
                 return True
             except Exception:
-                await file_cache.delete_by_source(media_file_id, f"direct_{text}", detail, None if mode_name == "voice" else settings, mode_name)
+                await file_cache.delete_by_source(
+                    media_file_id,
+                    f"direct_{text}",
+                    detail,
+                    None if mode_name == "voice" else settings,
+                    mode_name,
+                )
     wait_text = CONVERT_WAIT_MSG.format(source_name, _TARGET_NAMES[text])
     wait_message = await message.reply(wait_text)
     is_private = message.chat.type == "private"
@@ -95,23 +157,50 @@ async def handle_media_request(message: Message, bot: Bot, text: str, animation:
         await bot.download_file(telegram_file.file_path, in_path)
         if is_animation:
             out_path = os.path.join(workdir, f"{base}.mp4")
-            if await run_ffmpeg_op(message, to_animation, in_path, out_path, settings) and os.path.exists(out_path):
+            if await run_ffmpeg_op(
+                message, to_animation, in_path, out_path, settings
+            ) and os.path.exists(out_path):
                 sent = await message.reply_animation(FSInputFile(out_path))
-                await file_cache.set_by_source(media_file_id, f"direct_{text}", detail, sent.animation.file_id, settings, mode_name)
+                await file_cache.set_by_source(
+                    media_file_id,
+                    f"direct_{text}",
+                    detail,
+                    sent.animation.file_id,
+                    settings,
+                    mode_name,
+                )
             else:
                 await message.reply(LINK_FAIL_TEXT)
         elif is_note:
             out_path = os.path.join(workdir, f"{base}.mp4")
-            if await run_ffmpeg_op(message, to_note_trim, in_path, out_path, "0", None, settings):
+            if await run_ffmpeg_op(
+                message, to_note_trim, in_path, out_path, "0", None, settings
+            ):
                 sent = await message.reply_video_note(FSInputFile(out_path))
-                await file_cache.set_by_source(media_file_id, f"direct_{text}", detail, sent.video_note.file_id, settings, mode_name)
+                await file_cache.set_by_source(
+                    media_file_id,
+                    f"direct_{text}",
+                    detail,
+                    sent.video_note.file_id,
+                    settings,
+                    mode_name,
+                )
             else:
                 await message.reply(LINK_FAIL_TEXT)
         else:
             out_path = os.path.join(workdir, f"{base}.ogg")
-            if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(out_path):
+            if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(
+                out_path
+            ):
                 sent = await message.reply_voice(FSInputFile(out_path))
-                await file_cache.set_by_source(media_file_id, f"direct_{text}", detail, sent.voice.file_id, None, mode_name)
+                await file_cache.set_by_source(
+                    media_file_id,
+                    f"direct_{text}",
+                    detail,
+                    sent.voice.file_id,
+                    None,
+                    mode_name,
+                )
             else:
                 await message.reply(NO_AUDIO_MSG.format(source_name))
     except Exception as exc:

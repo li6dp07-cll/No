@@ -17,7 +17,14 @@ _REPLIERS = {
     "video": lambda message, file_id: message.reply_video(file_id),
 }
 
-_FILE_ID_KEYS = {"voice": "audio", "note": "video_note", "animation": "animation", "document": "document", "video": "video"}
+_FILE_ID_KEYS = {
+    "voice": "audio",
+    "note": "video_note",
+    "animation": "animation",
+    "document": "document",
+    "video": "video",
+}
+
 _FORCED_EXT = {"voice": ".ogg", "note": ".mp4", "animation": ".mp4"}
 
 
@@ -68,7 +75,11 @@ def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
     if message.animation:
         return "animation", message.animation.file_id, ".mp4"
     if message.document:
-        return "document", message.document.file_id, _ext_from_name(message.document.file_name)
+        return (
+            "document",
+            message.document.file_id,
+            _ext_from_name(message.document.file_name),
+        )
     return None
 
 
@@ -86,4 +97,7 @@ def _file_id_of(sent, media_type: str) -> str:
 
 async def set_edit_state(message: Message, bot: Bot) -> None:
     reply_message = await message.reply(EDIT_SEPARATOR_MSG)
-    EDIT_STATE[message.from_user.id] = {"msg": message.reply_to_message, "prompt": reply_message}
+    EDIT_STATE[message.from_user.id] = {
+        "msg": message.reply_to_message,
+        "prompt": reply_message,
+    }

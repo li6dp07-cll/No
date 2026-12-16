@@ -4,21 +4,47 @@ from cAsh import CACHE_PREFIX, FILE_ID_TTL, RedisBase, _build, _hash_key
 
 
 def _encode_flags(settings: dict) -> str:
-    return ",".join([
-        "1" if settings["enabled"] else "0", "1" if settings["landscape"] else "0",
-        "1" if settings["portrait"] else "0", "1" if settings["flip_left"] else "0",
-        "1" if settings["flip_right"] else "0", "1" if settings.get("double_rotate") else "0",
-        settings.get("crop_ratio", "none"), settings.get("crop_type", "none"),
-        settings.get("crop_pos", "center"), "1" if settings.get("crop_alt") else "0",
-    ])
+    return ",".join(
+        [
+            "1" if settings["enabled"] else "0",
+            "1" if settings["landscape"] else "0",
+            "1" if settings["portrait"] else "0",
+            "1" if settings["flip_left"] else "0",
+            "1" if settings["flip_right"] else "0",
+            "1" if settings.get("double_rotate") else "0",
+            settings.get("crop_ratio", "none"),
+            settings.get("crop_type", "none"),
+            settings.get("crop_pos", "center"),
+            "1" if settings.get("crop_alt") else "0",
+        ]
+    )
 
 
 def _decode_flags(value: str) -> dict:
     parts = value.split(",")
-    base = {"enabled": False, "landscape": False, "portrait": False, "flip_left": False, "flip_right": False, "double_rotate": False, "crop_ratio": "none", "crop_type": "none", "crop_pos": "center", "crop_alt": False}
+    base = {
+        "enabled": False,
+        "landscape": False,
+        "portrait": False,
+        "flip_left": False,
+        "flip_right": False,
+        "double_rotate": False,
+        "crop_ratio": "none",
+        "crop_type": "none",
+        "crop_pos": "center",
+        "crop_alt": False,
+    }
     if len(parts) < 6:
         return base
-    base.update({"enabled": parts[0] == "1", "landscape": parts[1] == "1", "portrait": parts[2] == "1", "flip_left": parts[3] == "1", "flip_right": parts[4] == "1"})
+    base.update(
+        {
+            "enabled": parts[0] == "1",
+            "landscape": parts[1] == "1",
+            "portrait": parts[2] == "1",
+            "flip_left": parts[3] == "1",
+            "flip_right": parts[4] == "1",
+        }
+    )
     if len(parts) >= 8:
         base["double_rotate"] = parts[5] == "1"
         base["crop_ratio"] = parts[6] if parts[6] != "none" else "none"
@@ -37,7 +63,18 @@ def _decode_flags(value: str) -> dict:
 
 
 def _default_flags() -> dict:
-    return {"enabled": False, "landscape": False, "portrait": False, "flip_left": False, "flip_right": False, "double_rotate": False, "crop_ratio": "none", "crop_type": "none", "crop_pos": "center", "crop_alt": False}
+    return {
+        "enabled": False,
+        "landscape": False,
+        "portrait": False,
+        "flip_left": False,
+        "flip_right": False,
+        "double_rotate": False,
+        "crop_ratio": "none",
+        "crop_type": "none",
+        "crop_pos": "center",
+        "crop_alt": False,
+    }
 
 
 class FlagSettings(RedisBase):
@@ -65,10 +102,22 @@ class DefaultSettings(RedisBase):
         if not value:
             return {"enabled": False, "send_as": "document"}
         parts = value.split(",")
-        return {"enabled": parts[0] == "1", "send_as": parts[1] if len(parts) > 1 and parts[1] in ("document", "video") else "document"}
+        return {
+            "enabled": parts[0] == "1",
+            "send_as": (
+                parts[1]
+                if len(parts) > 1 and parts[1] in ("document", "video")
+                else "document"
+            ),
+        }
 
     async def set(self, mode_key: str, settings: dict) -> None:
-        value = ",".join(["1" if settings["enabled"] else "0", "video" if settings.get("send_as") == "video" else "document"])
+        value = ",".join(
+            [
+                "1" if settings["enabled"] else "0",
+                "video" if settings.get("send_as") == "video" else "document",
+            ]
+        )
         await self._set(CACHE_PREFIX + f"default:{mode_key}", value)
 
 
@@ -76,7 +125,16 @@ class FileIdCache(RedisBase):
     @staticmethod
     def _signature(mode: str, settings: dict | None) -> str:
         if mode in ("animation", "note") and settings:
-            parts = ["1" if settings.get(key) else "0" for key in ("landscape", "portrait", "flip_left", "flip_right", "double_rotate")]
+            parts = [
+                "1" if settings.get(key) else "0"
+                for key in (
+                    "landscape",
+                    "portrait",
+                    "flip_left",
+                    "flip_right",
+                    "double_rotate",
+                )
+            ]
             parts.append(settings.get("crop_ratio", "none"))
             parts.append(settings.get("crop_type", "none"))
             if mode == "note":
@@ -91,12 +149,18 @@ class FileIdCache(RedisBase):
 
     @staticmethod
     def key(url: str, mode: str, settings: dict | None = None) -> str:
-        return CACHE_PREFIX + "file_id:" + _hash_key(f"{url}|{FileIdCache._signature(mode, settings)}")
+        return (
+            CACHE_PREFIX
+            + "file_id:"
+            + _hash_key(f"{url}|{FileIdCache._signature(mode, settings)}")
+        )
 
     async def get(self, url: str, mode: str, settings: dict | None = None) -> str | None:
         return await self._get(self.key(url, mode, settings))
 
-    async def set(self, url: str, mode: str, file_id: str, settings: dict | None = None) -> None:
+    async def set(
+        self, url: str, mode: str, file_id: str, settings: dict | None = None
+    ) -> None:
         await self._set(self.key(url, mode, settings), file_id, ttl=FILE_ID_TTL)
 
     async def delete(self, url: str, mode: str, settings: dict | None = None) -> None:
@@ -104,17 +168,45 @@ class FileIdCache(RedisBase):
 
     @staticmethod
     def source_key(source_file_id: str, action: str, detail: str, signature: str) -> str:
-        return CACHE_PREFIX + "src_id:" + _hash_key(f"{source_file_id}|{action}|{detail}|{signature}")
+        return CACHE_PREFIX + "src_id:" + _hash_key(
+            f"{source_file_id}|{action}|{detail}|{signature}"
+        )
 
-    async def get_by_source(self, source_file_id: str, action: str, detail: str, settings: dict | None = None, mode: str = "") -> str | None:
+    async def get_by_source(
+        self,
+        source_file_id: str,
+        action: str,
+        detail: str,
+        settings: dict | None = None,
+        mode: str = "",
+    ) -> str | None:
         sig = self._signature(mode, settings) if mode else "plain"
         return await self._get(self.source_key(source_file_id, action, detail, sig))
 
-    async def set_by_source(self, source_file_id: str, action: str, detail: str, file_id: str, settings: dict | None = None, mode: str = "") -> None:
+    async def set_by_source(
+        self,
+        source_file_id: str,
+        action: str,
+        detail: str,
+        file_id: str,
+        settings: dict | None = None,
+        mode: str = "",
+    ) -> None:
         sig = self._signature(mode, settings) if mode else "plain"
-        await self._set(self.source_key(source_file_id, action, detail, sig), file_id, ttl=FILE_ID_TTL)
+        await self._set(
+            self.source_key(source_file_id, action, detail, sig),
+            file_id,
+            ttl=FILE_ID_TTL,
+        )
 
-    async def delete_by_source(self, source_file_id: str, action: str, detail: str, settings: dict | None = None, mode: str = "") -> None:
+    async def delete_by_source(
+        self,
+        source_file_id: str,
+        action: str,
+        detail: str,
+        settings: dict | None = None,
+        mode: str = "",
+    ) -> None:
         sig = self._signature(mode, settings) if mode else "plain"
         await self._del(self.source_key(source_file_id, action, detail, sig))
 
@@ -162,7 +254,9 @@ class BtnLayoutStorage(RedisBase):
             return None
 
     async def set(self, kind: str, mode_key: str, layout: list[list[str]]) -> None:
-        await self._set(CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}", json.dumps(layout))
+        await self._set(
+            CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}", json.dumps(layout)
+        )
 
 
 class BtnEditStorage(RedisBase):
@@ -172,7 +266,11 @@ class BtnEditStorage(RedisBase):
             return {"selected": None, "moved": False, "original": None}
         try:
             data = json.loads(value)
-            return {"selected": data.get("selected"), "moved": bool(data.get("moved", False)), "original": data.get("original")}
+            return {
+                "selected": data.get("selected"),
+                "moved": bool(data.get("moved", False)),
+                "original": data.get("original"),
+            }
         except Exception:
             return {"selected": None, "moved": False, "original": None}
 

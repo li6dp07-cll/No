@@ -13,13 +13,21 @@ from FFMpe import _trim, _trim_reencode, _trim_voice_reencode
 from MesSA import run_ffmpeg_op
 from TrANs import cleanup, user_dir
 from ediT import (
-    EDIT_STATE, _FORCED_EXT, _extract_media, _file_id_of, _parse_time, _reply_cached, _send_file,
+    EDIT_STATE,
+    _FORCED_EXT,
+    _extract_media,
+    _file_id_of,
+    _parse_time,
+    _reply_cached,
+    _send_file,
 )
 
 log = logging.getLogger("voicebot")
 
 
-async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCache) -> bool:
+async def handle_pending_edit(
+    message: Message, bot: Bot, file_cache: FileIdCache
+) -> bool:
     user_id = message.from_user.id
     if user_id not in EDIT_STATE:
         return False
@@ -77,10 +85,14 @@ async def handle_pending_edit(message: Message, bot: Bot, file_cache: FileIdCach
             trim_func = _trim_reencode
         else:
             trim_func = _trim
-        success = await run_ffmpeg_op(message, trim_func, in_path, out_path, start_value, end_value)
+        success = await run_ffmpeg_op(
+            message, trim_func, in_path, out_path, start_value, end_value
+        )
         if success:
             sent = await _send_file(message, media_type, out_path)
-            await file_cache.set_by_source(file_id, action, detail, _file_id_of(sent, media_type))
+            await file_cache.set_by_source(
+                file_id, action, detail, _file_id_of(sent, media_type)
+            )
         else:
             await message.reply(EDIT_FAIL_MSG)
     except Exception:

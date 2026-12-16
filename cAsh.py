@@ -170,7 +170,9 @@ class ButtonCycleStorage(RedisBase):
 
     async def advance(self, chat_id: int, total: int) -> None:
         index = await self.get_index(chat_id)
-        await self._set(CACHE_PREFIX + f"btn_cycle:{chat_id}", str((index + 1) % total))
+        await self._set(
+            CACHE_PREFIX + f"btn_cycle:{chat_id}", str((index + 1) % total)
+        )
 
 
 def _redis_client(url: str | None) -> aioredis.Redis | None:
@@ -180,7 +182,13 @@ def _redis_client(url: str | None) -> aioredis.Redis | None:
 
 
 def build_storage(url: str | None) -> RedisStorage | None:
-    return RedisStorage.from_url(url, health_check_interval=48, socket_keepalive=True) if url else None
+    return (
+        RedisStorage.from_url(
+            url, health_check_interval=48, socket_keepalive=True
+        )
+        if url
+        else None
+    )
 
 
 def _build(cls, url: str | None):

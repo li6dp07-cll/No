@@ -2,23 +2,44 @@ import logging
 
 from aiogram.types import CallbackQuery
 
-from Reply import ANIMATION_MSG, INTRUDER_ALLOWED, INTRUDER_DENIED, LANG_MSG, MODE_DENIED, MODE_MSG, NOTE_MSG
-from bToN import build_default_markup, build_lang_markup, build_mode_markup
+from Reply import (
+    ANIMATION_MSG,
+    INTRUDER_ALLOWED,
+    INTRUDER_DENIED,
+    LANG_MSG,
+    MODE_DENIED,
+    MODE_MSG,
+    NOTE_MSG,
+)
+from bToN import (
+    build_default_markup,
+    build_lang_markup,
+    build_mode_markup,
+)
 from bToN_cV import (
-    handle_layout_cancel, handle_layout_done, handle_layout_move,
-    handle_layout_open, handle_layout_select,
+    handle_layout_cancel,
+    handle_layout_done,
+    handle_layout_move,
+    handle_layout_open,
+    handle_layout_select,
 )
 from bToN_Two import (
-    _feature_dimensions_markup, build_animation_dimensions_markup,
-    build_animation_markup, build_feature_markup,
-    build_note_dimensions_markup, build_note_markup, default_layout,
+    build_animation_dimensions_markup,
+    build_animation_markup,
+    build_note_dimensions_markup,
+    build_note_markup,
+    default_layout,
 )
 from cAsh import PENDING_MESSAGES
 
 log = logging.getLogger("voicebot")
 
 _FEATURE_BUILDERS = {
-    "animation": (build_animation_markup, build_animation_dimensions_markup, ANIMATION_MSG),
+    "animation": (
+        build_animation_markup,
+        build_animation_dimensions_markup,
+        ANIMATION_MSG,
+    ),
     "note": (build_note_markup, build_note_dimensions_markup, NOTE_MSG),
 }
 
@@ -35,10 +56,20 @@ def parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
 
 
 async def mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private):
-    return build_mode_markup(await modes.get(mode_key), await lang.get(mode_key), owner_id, mode_key, is_private, (not is_private) and await restrict.is_restricted(mode_key), await clean.is_clean(mode_key))
+    return build_mode_markup(
+        await modes.get(mode_key),
+        await lang.get(mode_key),
+        owner_id,
+        mode_key,
+        is_private,
+        (not is_private) and await restrict.is_restricted(mode_key),
+        await clean.is_clean(mode_key),
+    )
 
 
-async def _handle_intruder(callback, data: str, allowed, admin_ids, pending_message_fn) -> bool:
+async def _handle_intruder(
+    callback, data: str, allowed, admin_ids, pending_message_fn
+) -> bool:
     parts = data.split(":")
     if len(parts) != 3:
         await callback.answer()
@@ -78,33 +109,59 @@ async def _toggle_mode(modes, field: str, mode_key: str) -> str:
     return new_mode
 
 
-async def _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default):
+async def _handle_toggle_state(
+    callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default
+):
     if field == "lang":
         new_lang = not await lang.get(mode_key)
         await lang.set(mode_key, new_lang)
         current_code = await lang_code.get(mode_key)
-        await callback.message.edit_reply_markup(reply_markup=build_lang_markup(new_lang, current_code, owner_id, mode_key))
+        await callback.message.edit_reply_markup(
+            reply_markup=build_lang_markup(new_lang, current_code, owner_id, mode_key)
+        )
         return
     if field in ("animation", "note", "default"):
         await _toggle_mode(modes, field, mode_key)
         if field == "animation":
             settings = await animation.get(mode_key)
             layout = await _get_layout(callback.bot, "animation", mode_key)
-            await callback.message.edit_reply_markup(reply_markup=build_animation_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "animation", layout))
+            await callback.message.edit_reply_markup(
+                reply_markup=build_animation_markup(
+                    settings,
+                    owner_id,
+                    mode_key,
+                    await modes.get(mode_key) == "animation",
+                    layout,
+                )
+            )
         elif field == "note":
             settings = await note.get(mode_key)
             layout = await _get_layout(callback.bot, "note", mode_key)
-            await callback.message.edit_reply_markup(reply_markup=build_note_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "note", layout))
+            await callback.message.edit_reply_markup(
+                reply_markup=build_note_markup(
+                    settings,
+                    owner_id,
+                    mode_key,
+                    await modes.get(mode_key) == "note",
+                    layout,
+                )
+            )
         else:
             settings = await default.get(mode_key)
-            await callback.message.edit_reply_markup(reply_markup=build_default_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "default"))
+            await callback.message.edit_reply_markup(
+                reply_markup=build_default_markup(
+                    settings, owner_id, mode_key, await modes.get(mode_key) == "default"
+                )
+            )
 
 
 async def _get_layout(bot, kind, mode_key):
     return None
 
 
-async def _handle_feature_menu(callback, action, field, owner_id, mode_key, modes, animation, note, btn_layout):
+async def _handle_feature_menu(
+    callback, action, field, owner_id, mode_key, modes, animation, note, btn_layout
+):
     prefix = "animation" if action.startswith("animation") else "note"
     store = animation if prefix == "animation" else note
     menu_builder, _, title = _FEATURE_BUILDERS[prefix]
@@ -112,7 +169,9 @@ async def _handle_feature_menu(callback, action, field, owner_id, mode_key, mode
         settings = await store.get(mode_key)
         active = await modes.get(mode_key) == prefix
         layout = await btn_layout.get(prefix, mode_key) or default_layout(prefix)
-        await callback.message.edit_text(title, reply_markup=menu_builder(settings, owner_id, mode_key, active, layout))
+        await callback.message.edit_text(
+            title, reply_markup=menu_builder(settings, owner_id, mode_key, active, layout)
+        )
         return
     settings = await store.get(mode_key)
     if field == "landscape":
@@ -130,17 +189,23 @@ async def _handle_feature_menu(callback, action, field, owner_id, mode_key, mode
     await store.set(mode_key, settings)
     active = await modes.get(mode_key) == prefix
     layout = await btn_layout.get(prefix, mode_key) or default_layout(prefix)
-    await callback.message.edit_reply_markup(reply_markup=menu_builder(settings, owner_id, mode_key, active, layout))
+    await callback.message.edit_reply_markup(
+        reply_markup=menu_builder(settings, owner_id, mode_key, active, layout)
+    )
 
 
-async def _handle_crop_pos(callback, field, owner_id, mode_key, modes, note, btn_layout):
+async def _handle_crop_pos(
+    callback, field, owner_id, mode_key, modes, note, btn_layout
+):
     settings = await note.get(mode_key)
     current = settings.get("crop_pos", "center")
     settings["crop_pos"] = "center" if current == field else field
     await note.set(mode_key, settings)
     active = await modes.get(mode_key) == "note"
     layout = await btn_layout.get("note", mode_key) or default_layout("note")
-    await callback.message.edit_reply_markup(reply_markup=build_note_markup(settings, owner_id, mode_key, active, layout))
+    await callback.message.edit_reply_markup(
+        reply_markup=build_note_markup(settings, owner_id, mode_key, active, layout)
+    )
 
 
 async def _handle_crop_alt(callback, owner_id, mode_key, modes, note, btn_layout):
@@ -149,43 +214,87 @@ async def _handle_crop_alt(callback, owner_id, mode_key, modes, note, btn_layout
     await note.set(mode_key, settings)
     active = await modes.get(mode_key) == "note"
     layout = await btn_layout.get("note", mode_key) or default_layout("note")
-    await callback.message.edit_reply_markup(reply_markup=build_note_markup(settings, owner_id, mode_key, active, layout))
+    await callback.message.edit_reply_markup(
+        reply_markup=build_note_markup(settings, owner_id, mode_key, active, layout)
+    )
 
 
-async def _handle_animation_crop(callback, field, owner_id, mode_key, animation, btn_layout):
+async def _handle_animation_crop(
+    callback, field, owner_id, mode_key, animation, btn_layout
+):
     settings = await animation.get(mode_key)
     current = settings.get("crop_pos", "center")
     settings["crop_pos"] = "center" if current == field else field
     await animation.set(mode_key, settings)
     layout = await btn_layout.get("animation", mode_key) or default_layout("animation")
-    await callback.message.edit_reply_markup(reply_markup=build_animation_dimensions_markup(settings, owner_id, mode_key))
+    await callback.message.edit_reply_markup(
+        reply_markup=build_animation_dimensions_markup(settings, owner_id, mode_key)
+    )
 
 
-async def _handle_dimensions(callback, action, field, owner_id, mode_key, animation, note):
+async def _handle_dimensions(
+    callback, action, field, owner_id, mode_key, animation, note
+):
     prefix = "animation" if action.startswith("animation") else "note"
     store = animation if prefix == "animation" else note
     _, dims_builder, _ = _FEATURE_BUILDERS[prefix]
     settings = await store.get(mode_key)
     if action.endswith("_dim_ratio"):
         ratio = field.replace("_", ":")
-        settings["crop_ratio"] = "none" if settings.get("crop_ratio") == ratio else ratio
+        settings["crop_ratio"] = (
+            "none" if settings.get("crop_ratio") == ratio else ratio
+        )
         await store.set(mode_key, settings)
-    await callback.message.edit_reply_markup(reply_markup=dims_builder(settings, owner_id, mode_key))
+    await callback.message.edit_reply_markup(
+        reply_markup=dims_builder(settings, owner_id, mode_key)
+    )
 
 
-async def _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean):
+async def _handle_restrict_toggle(
+    callback, owner_id, mode_key, modes, lang, restrict, clean
+):
     current = await restrict.is_restricted(mode_key)
     await restrict.set_restricted(mode_key, not current)
-    await callback.message.edit_reply_markup(reply_markup=await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, False))
+    await callback.message.edit_reply_markup(
+        reply_markup=await mode_markup(
+            modes, lang, restrict, clean, owner_id, mode_key, False
+        )
+    )
 
 
-async def _handle_clean_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean, is_private):
+async def _handle_clean_toggle(
+    callback, owner_id, mode_key, modes, lang, restrict, clean, is_private
+):
     current = await clean.is_clean(mode_key)
     await clean.set_clean(mode_key, not current)
-    await callback.message.edit_reply_markup(reply_markup=await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private))
+    await callback.message.edit_reply_markup(
+        reply_markup=await mode_markup(
+            modes, lang, restrict, clean, owner_id, mode_key, is_private
+        )
+    )
 
 
-async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, animation, note, default, allowed, restrict, clean, admin_ids, counter, btn_cycle, file_cache, pending, btn_layout, btn_edit, handle_message_fn) -> None:
+async def handle_callback(
+    callback: CallbackQuery,
+    modes,
+    adt,
+    lang,
+    lang_code,
+    animation,
+    note,
+    default,
+    allowed,
+    restrict,
+    clean,
+    admin_ids,
+    counter,
+    btn_cycle,
+    file_cache,
+    pending,
+    btn_layout,
+    btn_edit,
+    handle_message_fn,
+) -> None:
     if callback.message.chat.type == "channel":
         await callback.answer()
         return
@@ -193,7 +302,25 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
     if data.startswith("intruder:"):
 
         async def _pending_fn(pending_message):
-            await handle_message_fn(pending_message, callback.bot, counter, modes, adt, lang, lang_code, btn_cycle, animation, note, default, file_cache, allowed, pending, restrict, clean, admin_ids)
+            await handle_message_fn(
+                pending_message,
+                callback.bot,
+                counter,
+                modes,
+                adt,
+                lang,
+                lang_code,
+                btn_cycle,
+                animation,
+                note,
+                default,
+                file_cache,
+                allowed,
+                pending,
+                restrict,
+                clean,
+                admin_ids,
+            )
 
         await _handle_intruder(callback, data, allowed, admin_ids, _pending_fn)
         return
@@ -211,51 +338,125 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
         await callback.answer()
         return
     if action == "restrict_toggle":
-        await _handle_restrict_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean)
+        await _handle_restrict_toggle(
+            callback, owner_id, mode_key, modes, lang, restrict, clean
+        )
     elif action == "clean_toggle":
-        await _handle_clean_toggle(callback, owner_id, mode_key, modes, lang, restrict, clean, is_private)
+        await _handle_clean_toggle(
+            callback, owner_id, mode_key, modes, lang, restrict, clean, is_private
+        )
     elif action == "toggle_state":
-        await _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default)
+        await _handle_toggle_state(
+            callback,
+            field,
+            owner_id,
+            mode_key,
+            modes,
+            lang,
+            lang_code,
+            animation,
+            note,
+            default,
+        )
     elif action == "back":
-        mode_markup = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
+        back_markup = await mode_markup(
+            modes, lang, restrict, clean, owner_id, mode_key, is_private
+        )
         if field == "default":
-            await callback.message.edit_reply_markup(reply_markup=mode_markup)
+            await callback.message.edit_reply_markup(reply_markup=back_markup)
             await callback.answer()
             return
-        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup)
+        await callback.message.edit_text(MODE_MSG, reply_markup=back_markup)
     elif action == "toggle":
         await _toggle_mode(modes, field, mode_key)
-        markup = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
+        markup = await mode_markup(
+            modes, lang, restrict, clean, owner_id, mode_key, is_private
+        )
         await callback.message.edit_reply_markup(reply_markup=markup)
     elif action in ("default_menu", "default_set"):
         settings = await default.get(mode_key)
         if action == "default_set":
             settings["send_as"] = "video" if field == "video" else "document"
             await default.set(mode_key, settings)
-        await callback.message.edit_reply_markup(reply_markup=build_default_markup(settings, owner_id, mode_key, await modes.get(mode_key) == "default"))
+        await callback.message.edit_reply_markup(
+            reply_markup=build_default_markup(
+                settings, owner_id, mode_key, await modes.get(mode_key) == "default"
+            )
+        )
     elif action == "lang":
-        await callback.message.edit_text(LANG_MSG, reply_markup=build_lang_markup(await lang.get(mode_key), await lang_code.get(mode_key), owner_id, mode_key))
+        await callback.message.edit_text(
+            LANG_MSG,
+            reply_markup=build_lang_markup(
+                await lang.get(mode_key),
+                await lang_code.get(mode_key),
+                owner_id,
+                mode_key,
+            ),
+        )
     elif action == "setlang":
         await lang_code.set(mode_key, field)
-        await callback.message.edit_reply_markup(reply_markup=build_lang_markup(await lang.get(mode_key), field, owner_id, mode_key))
+        await callback.message.edit_reply_markup(
+            reply_markup=build_lang_markup(
+                await lang.get(mode_key), field, owner_id, mode_key
+            )
+        )
     elif action in ("animation_menu", "animation_set", "note_menu", "note_set"):
-        await _handle_feature_menu(callback, action, field, owner_id, mode_key, modes, animation, note, btn_layout)
+        await _handle_feature_menu(
+            callback, action, field, owner_id, mode_key, modes, animation, note, btn_layout
+        )
     elif action == "note_crop":
-        await _handle_crop_pos(callback, field, owner_id, mode_key, modes, note, btn_layout)
+        await _handle_crop_pos(
+            callback, field, owner_id, mode_key, modes, note, btn_layout
+        )
     elif action == "note_alt":
         await _handle_crop_alt(callback, owner_id, mode_key, modes, note, btn_layout)
     elif action == "animation_crop":
-        await _handle_animation_crop(callback, field, owner_id, mode_key, animation, btn_layout)
-    elif action in ("animation_dimensions_menu", "note_dimensions_menu", "animation_dim_ratio", "note_dim_ratio"):
-        await _handle_dimensions(callback, action, field, owner_id, mode_key, animation, note)
+        await _handle_animation_crop(
+            callback, field, owner_id, mode_key, animation, btn_layout
+        )
+    elif action in (
+        "animation_dimensions_menu",
+        "note_dimensions_menu",
+        "animation_dim_ratio",
+        "note_dim_ratio",
+    ):
+        await _handle_dimensions(
+            callback, action, field, owner_id, mode_key, animation, note
+        )
     elif action == "layout_open":
-        await handle_layout_open(callback, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit)
+        await handle_layout_open(
+            callback, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit
+        )
     elif action == "layout_select":
-        await handle_layout_select(callback, field, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit)
+        await handle_layout_select(
+            callback,
+            field,
+            owner_id,
+            mode_key,
+            modes,
+            animation,
+            note,
+            btn_layout,
+            btn_edit,
+        )
     elif action == "layout_move":
-        await handle_layout_move(callback, field, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit)
+        await handle_layout_move(
+            callback,
+            field,
+            owner_id,
+            mode_key,
+            modes,
+            animation,
+            note,
+            btn_layout,
+            btn_edit,
+        )
     elif action == "layout_done":
-        await handle_layout_done(callback, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit)
+        await handle_layout_done(
+            callback, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit
+        )
     elif action == "layout_cancel":
-        await handle_layout_cancel(callback, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit)
+        await handle_layout_cancel(
+            callback, owner_id, mode_key, modes, animation, note, btn_layout, btn_edit
+        )
     await callback.answer()

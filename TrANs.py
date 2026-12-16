@@ -13,8 +13,12 @@ def _root(chat_id: int, bot_id: int, is_private: bool) -> str:
     return str(bot_id) if is_private else str(chat_id).removeprefix("-")
 
 
-def user_dir(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int) -> str:
-    path = os.path.join(BASE_DIR, _root(chat_id, bot_id, is_private), str(user_id), str(temp_id))
+def user_dir(
+    chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int
+) -> str:
+    path = os.path.join(
+        BASE_DIR, _root(chat_id, bot_id, is_private), str(user_id), str(temp_id)
+    )
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -26,7 +30,9 @@ def _try_rmdir(path: str) -> None:
         pass
 
 
-def cleanup(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int) -> None:
+def cleanup(
+    chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int
+) -> None:
     root = _root(chat_id, bot_id, is_private)
     process_path = os.path.join(BASE_DIR, root, str(user_id), str(temp_id))
     user_path = os.path.join(BASE_DIR, root, str(user_id))
@@ -45,7 +51,11 @@ def cleanup(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: 
 
 def has_formatting_chars(text: str) -> bool:
     lowered = text.lower()
-    return any(char.upper() in UPPER_TARGETS for char in text) or "ss" in lowered or "h" in lowered
+    return (
+        any(char.upper() in UPPER_TARGETS for char in text)
+        or "ss" in lowered
+        or "h" in lowered
+    )
 
 
 def fix_format(text: str) -> str:
@@ -80,7 +90,9 @@ def _clean_name_part(value: str) -> str:
 
 
 def _clean_title_part(value: str) -> str:
-    cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", "", value.strip()).replace("_", "")).strip()
+    cleaned = re.sub(
+        r"\s+", " ", re.sub(r"[^\w\s]", "", value.strip()).replace("_", "")
+    ).strip()
     return fix_format(cleaned)
 
 

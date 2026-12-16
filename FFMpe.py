@@ -2,7 +2,12 @@ import asyncio
 
 
 async def _run_ffmpeg(*args: str) -> bool:
-    process = await asyncio.create_subprocess_exec("ffmpeg", *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        *args,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
     await process.wait()
     return process.returncode == 0
 
@@ -15,7 +20,9 @@ async def _trim(in_path: str, out_path: str, start: str, end: str | None = None)
     return await _run_ffmpeg(*args)
 
 
-async def _trim_reencode(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:
+async def _trim_reencode(
+    in_path: str, out_path: str, start: str, end: str | None = None
+) -> bool:
     args = ["-y", "-i", in_path, "-ss", start]
     if end:
         args.extend(["-to", end])
@@ -23,7 +30,9 @@ async def _trim_reencode(in_path: str, out_path: str, start: str, end: str | Non
     return await _run_ffmpeg(*args)
 
 
-async def _trim_voice_reencode(in_path: str, out_path: str, start: str, end: str | None = None) -> bool:
+async def _trim_voice_reencode(
+    in_path: str, out_path: str, start: str, end: str | None = None
+) -> bool:
     args = ["-y", "-i", in_path, "-ss", start]
     if end:
         args.extend(["-to", end])
@@ -35,9 +44,13 @@ def _rotation_filters(settings: dict) -> list[str]:
     filters: list[str] = []
     double_rot = settings.get("double_rotate")
     if settings.get("landscape"):
-        filters.append("transpose=1,transpose=1,transpose=1" if double_rot else "transpose=1")
+        filters.append(
+            "transpose=1,transpose=1,transpose=1" if double_rot else "transpose=1"
+        )
     elif settings.get("portrait"):
-        filters.append("transpose=2,transpose=2,transpose=2" if double_rot else "transpose=2")
+        filters.append(
+            "transpose=2,transpose=2,transpose=2" if double_rot else "transpose=2"
+        )
     elif double_rot:
         filters.append("transpose=1,transpose=1,transpose=1")
     return filters
@@ -80,7 +93,7 @@ def _optional_filters(settings: dict, is_animation: bool) -> list[str]:
 
 
 def _square_crop(settings: dict) -> str:
-    size = "min(iw\,ih)"
+    size = r"min(iw\,ih)"
     pos = settings.get("crop_pos", "center")
     alt = settings.get("crop_alt", False)
     if pos == "top":
@@ -94,22 +107,46 @@ def _square_crop(settings: dict) -> str:
     return f"crop='{size}':'{size}':'{x}':'{y}'"
 
 
-async def to_note_trim(in_path: str, out_path: str, start: str = "0", end: str | None = None, settings: dict | None = None) -> bool:
+async def to_note_trim(
+    in_path: str,
+    out_path: str,
+    start: str = "0",
+    end: str | None = None,
+    settings: dict | None = None,
+) -> bool:
     args = ["-y", "-ss", start]
     if end:
         args.extend(["-to", end])
     settings = settings or {}
     filters = _optional_filters(settings, is_animation=False)
     filters.extend([_square_crop(settings), "scale=640:640", "setsar=1/1"])
-    args.extend(["-i", in_path, "-t", "60", "-vf", ",".join(filters), "-c:v", "libx264", "-f", "mp4", out_path])
+    args.extend(
+        [
+            "-i",
+            in_path,
+            "-t",
+            "60",
+            "-vf",
+            ",".join(filters),
+            "-c:v",
+            "libx264",
+            "-f",
+            "mp4",
+            out_path,
+        ]
+    )
     return await _run_ffmpeg(*args)
 
 
 async def to_voice(in_path: str, out_path: str) -> bool:
-    return await _run_ffmpeg("-y", "-i", in_path, "-vn", "-c:a", "libopus", "-f", "ogg", out_path)
+    return await _run_ffmpeg(
+        "-y", "-i", in_path, "-vn", "-c:a", "libopus", "-f", "ogg", out_path
+    )
 
 
-async def to_animation(in_path: str, out_path: str, settings: dict | None = None) -> bool:
+async def to_animation(
+    in_path: str, out_path: str, settings: dict | None = None
+) -> bool:
     settings = settings or {}
     args = ["-y", "-i", in_path, "-an", "-c:v", "libx264"]
     filters = _optional_filters(settings, is_animation=True)
