@@ -3,7 +3,7 @@ import json
 from cAsh import CACHE_PREFIX, FILE_ID_TTL, RedisBase, _build, _hash_key
 
 
-def _encode_flags(settings):
+def _encode_flags(settings: dict) -> str:
     return ",".join([
         "1" if settings["enabled"] else "0",
         "1" if settings["landscape"] else "0",
@@ -18,7 +18,7 @@ def _encode_flags(settings):
     ])
 
 
-def _decode_flags(value):
+def _decode_flags(value: str) -> dict:
     parts = value.split(",")
     base = {
         "enabled": False,
@@ -58,7 +58,7 @@ def _decode_flags(value):
     return base
 
 
-def _default_flags():
+def _default_flags() -> dict:
     return {
         "enabled": False,
         "landscape": False,
@@ -76,11 +76,11 @@ def _default_flags():
 class FlagSettings(RedisBase):
     prefix = ""
 
-    async def get(self, mode_key):
+    async def get(self, mode_key: str) -> dict:
         value = await self._get(CACHE_PREFIX + f"{self.prefix}:{mode_key}")
         return _decode_flags(value) if value else _default_flags()
 
-    async def set(self, mode_key, settings):
+    async def set(self, mode_key: str, settings: dict) -> None:
         await self._set(CACHE_PREFIX + f"{self.prefix}:{mode_key}", _encode_flags(settings))
 
 
@@ -93,7 +93,7 @@ class NoteSettings(FlagSettings):
 
 
 class DefaultSettings(RedisBase):
-    async def get(self, mode_key):
+    async def get(self, mode_key: str) -> dict:
         value = await self._get(CACHE_PREFIX + f"default:{mode_key}")
         if not value:
             return {"enabled": False, "send_as": "document"}
@@ -103,7 +103,7 @@ class DefaultSettings(RedisBase):
             "send_as": parts[1] if len(parts) > 1 and parts[1] in ("document", "video") else "document",
         }
 
-    async def set(self, mode_key, settings):
+    async def set(self, mode_key: str, settings: dict) -> None:
         value = ",".join([
             "1" if settings["enabled"] else "0",
             "video" if settings.get("send_as") == "video" else "document",
@@ -113,7 +113,7 @@ class DefaultSettings(RedisBase):
 
 class FileIdCache(RedisBase):
     @staticmethod
-    def _signature(mode, settings):
+    def _signature(mode: str, settings: dict | None) -> str:
         if mode in ("animation", "note") and settings:
             parts = [
                 "1" if settings.get(key) else "0"
@@ -132,69 +132,69 @@ class FileIdCache(RedisBase):
         return mode
 
     @staticmethod
-    def key(url, mode, settings=None):
+    def key(url: str, mode: str, settings: dict | None = None) -> str:
         return CACHE_PREFIX + "file_id:" + _hash_key(f"{url}|{FileIdCache._signature(mode, settings)}")
 
-    async def get(self, url, mode, settings=None):
+    async def get(self, url: str, mode: str, settings: dict | None = None) -> str | None:
         return await self._get(self.key(url, mode, settings))
 
-    async def set(self, url, mode, file_id, settings=None):
+    async def set(self, url: str, mode: str, file_id: str, settings: dict | None = None) -> None:
         await self._set(self.key(url, mode, settings), file_id, ttl=FILE_ID_TTL)
 
-    async def delete(self, url, mode, settings=None):
+    async def delete(self, url: str, mode: str, settings: dict | None = None) -> None:
         await self._del(self.key(url, mode, settings))
 
     @staticmethod
-    def source_key(source_file_id, action, detail, signature):
+    def source_key(source_file_id: str, action: str, detail: str, signature: str) -> str:
         return CACHE_PREFIX + "src_id:" + _hash_key(f"{source_file_id}|{action}|{detail}|{signature}")
 
-    async def get_by_source(self, source_file_id, action, detail, settings=None, mode=""):
+    async def get_by_source(self, source_file_id: str, action: str, detail: str, settings: dict | None = None, mode: str = "") -> str | None:
         sig = self._signature(mode, settings) if mode else "plain"
         return await self._get(self.source_key(source_file_id, action, detail, sig))
 
-    async def set_by_source(self, source_file_id, action, detail, file_id, settings=None, mode=""):
+    async def set_by_source(self, source_file_id: str, action: str, detail: str, file_id: str, settings: dict | None = None, mode: str = "") -> None:
         sig = self._signature(mode, settings) if mode else "plain"
         await self._set(self.source_key(source_file_id, action, detail, sig), file_id, ttl=FILE_ID_TTL)
 
-    async def delete_by_source(self, source_file_id, action, detail, settings=None, mode=""):
+    async def delete_by_source(self, source_file_id: str, action: str, detail: str, settings: dict | None = None, mode: str = "") -> None:
         sig = self._signature(mode, settings) if mode else "plain"
         await self._del(self.source_key(source_file_id, action, detail, sig))
 
 
 class AllowedStorage(RedisBase):
-    async def is_allowed(self, target_id):
+    async def is_allowed(self, target_id: int) -> bool:
         return await self._get(CACHE_PREFIX + f"allow:{target_id}") == "1"
 
-    async def allow(self, target_id):
+    async def allow(self, target_id: int) -> None:
         await self._set(CACHE_PREFIX + f"allow:{target_id}", "1")
 
 
 class PendingStorage(RedisBase):
-    async def recently_notified(self, target_id):
+    async def recently_notified(self, target_id: int) -> bool:
         return await self._get(CACHE_PREFIX + f"pending:{target_id}") is not None
 
-    async def mark(self, target_id):
+    async def mark(self, target_id: int) -> None:
         await self._set(CACHE_PREFIX + f"pending:{target_id}", "1", ttl=6 * 60 * 60)
 
 
 class RestrictStorage(RedisBase):
-    async def is_restricted(self, mode_key):
+    async def is_restricted(self, mode_key: str) -> bool:
         return await self._get(CACHE_PREFIX + f"restrict:{mode_key}") == "1"
 
-    async def set_restricted(self, mode_key, active):
+    async def set_restricted(self, mode_key: str, active: bool) -> None:
         await self._set(CACHE_PREFIX + f"restrict:{mode_key}", "1" if active else "0")
 
 
 class CleanStorage(RedisBase):
-    async def is_clean(self, mode_key):
+    async def is_clean(self, mode_key: str) -> bool:
         return await self._get(CACHE_PREFIX + f"clean:{mode_key}") == "1"
 
-    async def set_clean(self, mode_key, active):
+    async def set_clean(self, mode_key: str, active: bool) -> None:
         await self._set(CACHE_PREFIX + f"clean:{mode_key}", "1" if active else "0")
 
 
 class BtnLayoutStorage(RedisBase):
-    async def get(self, kind, mode_key):
+    async def get(self, kind: str, mode_key: str) -> list[list[str]] | None:
         value = await self._get(CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}")
         if not value:
             return None
@@ -203,66 +203,67 @@ class BtnLayoutStorage(RedisBase):
         except Exception:
             return None
 
-    async def set(self, kind, mode_key, layout):
+    async def set(self, kind: str, mode_key: str, layout: list[list[str]]) -> None:
         await self._set(CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}", json.dumps(layout))
 
 
 class BtnEditStorage(RedisBase):
-    async def get(self, kind, mode_key):
+    async def get(self, kind: str, mode_key: str) -> dict:
         value = await self._get(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}")
         if not value:
-            return {"selected": None, "moved": False}
+            return {"selected": None, "moved": False, "original": None}
         try:
             data = json.loads(value)
             return {
                 "selected": data.get("selected"),
                 "moved": bool(data.get("moved", False)),
+                "original": data.get("original"),
             }
         except Exception:
-            return {"selected": None, "moved": False}
+            return {"selected": None, "moved": False, "original": None}
 
-    async def set(self, kind, mode_key, state):
+    async def set(self, kind: str, mode_key: str, state: dict) -> None:
         await self._set(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}", json.dumps(state))
 
-    async def clear(self, kind, mode_key):
+    async def clear(self, kind: str, mode_key: str) -> None:
         await self._del(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}")
 
 
-def build_animation(url):
+def build_animation(url: str | None) -> AnimationSettings:
     return _build(AnimationSettings, url)
 
 
-def build_note(url):
+def build_note(url: str | None) -> NoteSettings:
     return _build(NoteSettings, url)
 
 
-def build_default(url):
+def build_default(url: str | None) -> DefaultSettings:
     return _build(DefaultSettings, url)
 
 
-def build_file_cache(url):
+def build_file_cache(url: str | None) -> FileIdCache:
     return _build(FileIdCache, url)
 
 
-def build_allowed(url):
+def build_allowed(url: str | None) -> AllowedStorage:
     return _build(AllowedStorage, url)
 
 
-def build_pending(url):
+def build_pending(url: str | None) -> PendingStorage:
     return _build(PendingStorage, url)
 
 
-def build_restrict(url):
+def build_restrict(url: str | None) -> RestrictStorage:
     return _build(RestrictStorage, url)
 
 
-def build_clean(url):
+def build_clean(url: str | None) -> CleanStorage:
     return _build(CleanStorage, url)
 
 
-def build_btn_layout(url):
+def build_btn_layout(url: str | None) -> BtnLayoutStorage:
     return _build(BtnLayoutStorage, url)
 
 
-def build_btn_edit(url):
+def build_btn_edit(url: str | None) -> BtnEditStorage:
     return _build(BtnEditStorage, url)

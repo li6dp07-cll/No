@@ -1,47 +1,62 @@
+import logging
+
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import (
-    ARROW_LEFT,
-    ARROW_RIGHT,
-    CROP_BOTTOM,
-    CROP_TOP,
-    DIMENSIONS,
-    DIM_9_16,
-    DIM_16_9,
-    DISABLE,
-    DOUBLE_ROTATE,
-    ENABLE,
-    FLIP,
-    LANDSCAPE,
+    ANIMATION_CROP_BOTTOM,
+    ANIMATION_CROP_TOP,
+    ANIMATION_DIMENSIONS,
+    ANIMATION_DIM_9_16,
+    ANIMATION_DIM_16_9,
+    ANIMATION_DISABLE,
+    ANIMATION_DOUBLE_ROTATE,
+    ANIMATION_ENABLE,
+    ANIMATION_FLIP,
+    ANIMATION_LANDSCAPE,
+    ANIMATION_PORTRAIT,
     LANG_BACK,
     LAYOUT_CANCEL,
     LAYOUT_DONE,
     LAYOUT_OPEN,
     NOTE_CROP_ALT,
-    PORTRAIT,
+    NOTE_CROP_BOTTOM,
+    NOTE_CROP_LEFT,
+    NOTE_CROP_RIGHT,
+    NOTE_CROP_TOP,
+    NOTE_DIMENSIONS,
+    NOTE_DIM_9_16,
+    NOTE_DIM_16_9,
+    NOTE_DISABLE,
+    NOTE_DOUBLE_ROTATE,
+    NOTE_ENABLE,
+    NOTE_FLIP,
+    NOTE_LANDSCAPE,
+    NOTE_PORTRAIT,
 )
 from bToN import _style, _toggle_button
 
+log = logging.getLogger("voicebot")
+
 _BTN_LABELS = {
     "animation": {
-        "enable": (ENABLE, DISABLE),
-        "landscape": LANDSCAPE,
-        "portrait": PORTRAIT,
-        "double_rotate": DOUBLE_ROTATE,
-        "flip": FLIP,
-        "dimensions": DIMENSIONS,
-        "crop_top": CROP_TOP,
-        "crop_bottom": CROP_BOTTOM,
+        "enable": (ANIMATION_ENABLE, ANIMATION_DISABLE),
+        "landscape": ANIMATION_LANDSCAPE,
+        "portrait": ANIMATION_PORTRAIT,
+        "double_rotate": ANIMATION_DOUBLE_ROTATE,
+        "flip": ANIMATION_FLIP,
+        "dimensions": ANIMATION_DIMENSIONS,
+        "crop_top": ANIMATION_CROP_TOP,
+        "crop_bottom": ANIMATION_CROP_BOTTOM,
     },
     "note": {
-        "enable": (ENABLE, DISABLE),
-        "landscape": LANDSCAPE,
-        "portrait": PORTRAIT,
-        "double_rotate": DOUBLE_ROTATE,
-        "flip": FLIP,
-        "dimensions": DIMENSIONS,
-        "crop_top": CROP_TOP,
-        "crop_bottom": CROP_BOTTOM,
+        "enable": (NOTE_ENABLE, NOTE_DISABLE),
+        "landscape": NOTE_LANDSCAPE,
+        "portrait": NOTE_PORTRAIT,
+        "double_rotate": NOTE_DOUBLE_ROTATE,
+        "flip": NOTE_FLIP,
+        "dimensions": NOTE_DIMENSIONS,
+        "crop_top": NOTE_CROP_TOP,
+        "crop_bottom": NOTE_CROP_BOTTOM,
         "crop_alt": NOTE_CROP_ALT,
     },
 }
@@ -61,36 +76,13 @@ _DEFAULT_LAYOUT = {
     ],
 }
 
-_CROP_CALLBACKS = {
-    ("animation", "crop_top"): "animation_crop:top",
-    ("animation", "crop_bottom"): "animation_crop:bottom",
-    ("note", "crop_top"): "note_crop:top",
-    ("note", "crop_bottom"): "note_crop:bottom",
-}
 
-_CROP_POS = {"crop_top": "top", "crop_bottom": "bottom"}
+def default_layout(kind: str) -> list[list[str]]:
+    return [row[:] for row in _DEFAULT_LAYOUT[kind]]
 
 
-def default_layout(kind):
-    return list(_DEFAULT_LAYOUT[kind])
-
-
-def _btn_display(kind, btn_id, settings):
+def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode) -> InlineKeyboardButton:
     labels = _BTN_LABELS[kind]
-    if btn_id == "crop_top":
-        if kind == "note" and settings.get("crop_alt"):
-            return ARROW_RIGHT
-        return labels["crop_top"]
-    if btn_id == "crop_bottom":
-        if kind == "note" and settings.get("crop_alt"):
-            return ARROW_LEFT
-        return labels["crop_bottom"]
-    if btn_id == "enable":
-        return labels["enable"][0]
-    return labels[btn_id]
-
-
-def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode):
     if edit_mode:
         if btn_id == selected:
             style = "success"
@@ -101,76 +93,79 @@ def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selec
             callback_data=f"layout_select:{btn_id}|{owner_id}|{mode_key}",
             style=style,
         )
-
-    labels = _BTN_LABELS[kind]
-
     if btn_id == "enable":
         enable_label, disable_label = labels["enable"]
         return _toggle_button(disable_label, enable_label, kind, is_active, owner_id, mode_key)
-
     if btn_id == "dimensions":
         return InlineKeyboardButton(
             text=labels["dimensions"],
             callback_data=f"{kind}_dimensions_menu|{owner_id}|{mode_key}",
             style="success" if settings.get("crop_ratio", "none") == "none" else "primary",
         )
-
     if btn_id in ("landscape", "portrait"):
         return InlineKeyboardButton(
             text=labels[btn_id],
             callback_data=f"{kind}_set:{btn_id}|{owner_id}|{mode_key}",
             style=_style(settings[btn_id]),
         )
-
     if btn_id == "double_rotate":
         return InlineKeyboardButton(
             text=labels[btn_id],
             callback_data=f"{kind}_set:double_rotate|{owner_id}|{mode_key}",
             style=_style(settings.get("double_rotate", False)),
         )
-
     if btn_id == "flip":
         return InlineKeyboardButton(
             text=labels[btn_id],
             callback_data=f"{kind}_set:flip|{owner_id}|{mode_key}",
             style=_style(settings["flip_left"]),
         )
-
     if btn_id in ("crop_top", "crop_bottom"):
         crop_pos = settings.get("crop_pos", "center")
-        pos = _CROP_POS[btn_id]
-        callback_head = _CROP_CALLBACKS[(kind, btn_id)]
+        pos = "top" if btn_id == "crop_top" else "bottom"
         return InlineKeyboardButton(
             text=_btn_display(kind, btn_id, settings),
-            callback_data=f"{callback_head}|{owner_id}|{mode_key}",
+            callback_data=f"{kind}_crop:{pos}|{owner_id}|{mode_key}" if kind == "animation" else f"note_crop:{pos}|{owner_id}|{mode_key}",
             style=_style(crop_pos == pos),
         )
-
     if btn_id == "crop_alt":
         return InlineKeyboardButton(
             text=labels["crop_alt"],
             callback_data=f"note_alt|{owner_id}|{mode_key}",
             style=_style(settings.get("crop_alt", False)),
         )
-
     return InlineKeyboardButton(text="?", callback_data="noop|0|0", style="danger")
+
+
+def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
+    labels = _BTN_LABELS[kind]
+    if btn_id == "crop_top":
+        if kind == "note" and settings.get("crop_alt"):
+            return NOTE_CROP_RIGHT
+        return labels["crop_top"]
+    if btn_id == "crop_bottom":
+        if kind == "note" and settings.get("crop_alt"):
+            return NOTE_CROP_LEFT
+        return labels["crop_bottom"]
+    if btn_id == "enable":
+        return labels["enable"][0]
+    return labels[btn_id]
 
 
 def _build_rows(kind, settings, owner_id, mode_key, is_active, layout, selected, edit_mode):
     rows = []
     for row in layout:
-        buttons = [
-            _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode)
-            for btn_id in row
-        ]
+        buttons = []
+        for btn_id in row:
+            buttons.append(_feature_button(kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode))
         if buttons:
             rows.append(buttons)
     return rows
 
 
-def build_feature_markup(kind, settings, owner_id, mode_key, is_active, layout=None):
-    resolved = layout or default_layout(kind)
-    rows = _build_rows(kind, settings, owner_id, mode_key, is_active, resolved, None, False)
+def build_feature_markup(kind, settings, owner_id, mode_key, is_active, layout=None) -> InlineKeyboardMarkup:
+    layout = layout or default_layout(kind)
+    rows = _build_rows(kind, settings, owner_id, mode_key, is_active, layout, None, False)
     rows.append([InlineKeyboardButton(
         text=LAYOUT_OPEN,
         callback_data=f"layout_open|{owner_id}|{mode_key}",
@@ -184,14 +179,15 @@ def build_feature_markup(kind, settings, owner_id, mode_key, is_active, layout=N
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_layout_edit_markup(kind, settings, owner_id, mode_key, is_active, layout, selected, moved):
+def build_layout_edit_markup(kind, settings, owner_id, mode_key, is_active, layout, selected, moved) -> InlineKeyboardMarkup:
     rows = _build_rows(kind, settings, owner_id, mode_key, is_active, layout, selected, True)
-    rows.append([
-        InlineKeyboardButton(text=ARROW_RIGHT, callback_data=f"layout_move:right|{owner_id}|{mode_key}", style="primary"),
-        InlineKeyboardButton(text=CROP_TOP, callback_data=f"layout_move:up|{owner_id}|{mode_key}", style="primary"),
-        InlineKeyboardButton(text=CROP_BOTTOM, callback_data=f"layout_move:down|{owner_id}|{mode_key}", style="primary"),
-        InlineKeyboardButton(text=ARROW_LEFT, callback_data=f"layout_move:left|{owner_id}|{mode_key}", style="primary"),
-    ])
+    move_row = [
+        InlineKeyboardButton(text="➡️", callback_data=f"layout_move:right|{owner_id}|{mode_key}", style="primary"),
+        InlineKeyboardButton(text="⬆️", callback_data=f"layout_move:up|{owner_id}|{mode_key}", style="primary"),
+        InlineKeyboardButton(text="⬇️", callback_data=f"layout_move:down|{owner_id}|{mode_key}", style="primary"),
+        InlineKeyboardButton(text="⬅️", callback_data=f"layout_move:left|{owner_id}|{mode_key}", style="primary"),
+    ]
+    rows.append(move_row)
     if selected and moved:
         rows.append([InlineKeyboardButton(
             text=LAYOUT_DONE,
@@ -206,33 +202,39 @@ def build_layout_edit_markup(kind, settings, owner_id, mode_key, is_active, layo
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_animation_markup(settings, owner_id, mode_key, is_active, layout=None):
+def build_animation_markup(settings, owner_id, mode_key, is_active, layout=None) -> InlineKeyboardMarkup:
     return build_feature_markup("animation", settings, owner_id, mode_key, is_active, layout)
 
 
-def build_animation_dimensions_markup(settings, owner_id, mode_key):
+def build_animation_dimensions_markup(settings, owner_id, mode_key) -> InlineKeyboardMarkup:
     return _feature_dimensions_markup(settings, owner_id, mode_key, "animation")
 
 
-def build_note_markup(settings, owner_id, mode_key, is_active, layout=None):
+def build_note_markup(settings, owner_id, mode_key, is_active, layout=None) -> InlineKeyboardMarkup:
     return build_feature_markup("note", settings, owner_id, mode_key, is_active, layout)
 
 
-def build_note_dimensions_markup(settings, owner_id, mode_key):
+def build_note_dimensions_markup(settings, owner_id, mode_key) -> InlineKeyboardMarkup:
     return _feature_dimensions_markup(settings, owner_id, mode_key, "note")
 
 
-def _feature_dimensions_markup(settings, owner_id, mode_key, prefix):
+def _feature_dimensions_markup(settings, owner_id, mode_key, prefix) -> InlineKeyboardMarkup:
+    if prefix == "animation":
+        dim_9_16, dim_16_9 = ANIMATION_DIM_9_16, ANIMATION_DIM_16_9
+        crop_top, crop_bottom = ANIMATION_CROP_TOP, ANIMATION_CROP_BOTTOM
+    else:
+        dim_9_16, dim_16_9 = NOTE_DIM_9_16, NOTE_DIM_16_9
+        crop_top, crop_bottom = NOTE_CROP_TOP, NOTE_CROP_BOTTOM
     crop_ratio = settings.get("crop_ratio", "none")
     rows = [
         [
             InlineKeyboardButton(
-                text=DIM_9_16,
+                text=dim_9_16,
                 callback_data=f"{prefix}_dim_ratio:9_16|{owner_id}|{mode_key}",
                 style=_style(crop_ratio == "9:16"),
             ),
             InlineKeyboardButton(
-                text=DIM_16_9,
+                text=dim_16_9,
                 callback_data=f"{prefix}_dim_ratio:16_9|{owner_id}|{mode_key}",
                 style=_style(crop_ratio == "16:9"),
             ),
@@ -242,12 +244,12 @@ def _feature_dimensions_markup(settings, owner_id, mode_key, prefix):
         crop_pos = settings.get("crop_pos", "center")
         rows.append([
             InlineKeyboardButton(
-                text=CROP_TOP,
+                text=crop_top,
                 callback_data=f"animation_crop:top|{owner_id}|{mode_key}",
                 style=_style(crop_pos == "top"),
             ),
             InlineKeyboardButton(
-                text=CROP_BOTTOM,
+                text=crop_bottom,
                 callback_data=f"animation_crop:bottom|{owner_id}|{mode_key}",
                 style=_style(crop_pos == "bottom"),
             ),
