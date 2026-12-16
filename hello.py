@@ -8,25 +8,12 @@ from aiogram import Bot, Dispatcher
 import Nookie
 from bToN import build_buttons, build_markup, parse_ids
 from cAsh import (
-    build_adt,
-    build_btn_cycle,
-    build_counter,
-    build_lang,
-    build_lang_code,
-    build_modes,
-    build_storage,
+    build_adt, build_btn_cycle, build_counter, build_lang, build_lang_code,
+    build_modes, build_storage,
 )
 from cAsh_Two import (
-    build_allowed,
-    build_animation,
-    build_btn_edit,
-    build_btn_layout,
-    build_clean,
-    build_default,
-    build_file_cache,
-    build_note,
-    build_pending,
-    build_restrict,
+    build_allowed, build_animation, build_btn_edit, build_btn_layout, build_clean,
+    build_default, build_file_cache, build_note, build_pending, build_restrict,
 )
 from Reply import BOOT_TEXT
 
@@ -38,40 +25,29 @@ logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 log = logging.getLogger("voicebot")
 
 
-async def _notify(bot, user_id, name, style):
+async def _notify(bot: Bot, user_id: int, name: str, style: str) -> None:
     try:
         await bot.send_message(user_id, BOOT_TEXT, reply_markup=build_markup(name, user_id, style))
     except Exception as exc:
         log.warning("boot notice to %s failed: %s", user_id, exc)
 
 
-async def send_boot_notice(bot):
+async def send_boot_notice(bot: Bot) -> None:
     await asyncio.gather(*[_notify(bot, *entry) for entry in build_buttons(parse_ids(BOT_NOTICE))])
 
 
-async def main():
+async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
     admin_ids = parse_ids(BOT_NOTICE)
     Nookie.register(
         dispatcher,
-        build_counter(REDIS_URL),
-        build_modes(REDIS_URL),
-        build_adt(REDIS_URL),
-        build_lang(REDIS_URL),
-        build_lang_code(REDIS_URL),
-        build_btn_cycle(REDIS_URL),
-        build_animation(REDIS_URL),
-        build_note(REDIS_URL),
-        build_default(REDIS_URL),
-        build_file_cache(REDIS_URL),
-        build_allowed(REDIS_URL),
-        build_pending(REDIS_URL),
-        build_restrict(REDIS_URL),
-        build_clean(REDIS_URL),
-        build_btn_layout(REDIS_URL),
-        build_btn_edit(REDIS_URL),
-        admin_ids,
+        build_counter(REDIS_URL), build_modes(REDIS_URL), build_adt(REDIS_URL),
+        build_lang(REDIS_URL), build_lang_code(REDIS_URL), build_btn_cycle(REDIS_URL),
+        build_animation(REDIS_URL), build_note(REDIS_URL), build_default(REDIS_URL),
+        build_file_cache(REDIS_URL), build_allowed(REDIS_URL), build_pending(REDIS_URL),
+        build_restrict(REDIS_URL), build_clean(REDIS_URL), build_btn_layout(REDIS_URL),
+        build_btn_edit(REDIS_URL), admin_ids,
     )
     await send_boot_notice(bot)
     await dispatcher.start_polling(bot, drop_pending_updates=True)

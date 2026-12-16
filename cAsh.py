@@ -1,50 +1,53 @@
 import asyncio
 import hashlib
+import logging
 
 import redis.asyncio as aioredis
 from aiogram.fsm.storage.redis import RedisStorage
+from aiogram.types import Message
 
+log = logging.getLogger("voicebot")
 MAX_CONCURRENT = 2
 MAX_WAITING = 3
 CACHE_PREFIX = "voice:"
 FILE_ID_TTL = None
-PENDING_MESSAGES = {}
+PENDING_MESSAGES: dict[int, object] = {}
 
 
-async def safe_delete(message):
+async def safe_delete(message: Message) -> None:
     try:
         await message.delete()
     except Exception:
         pass
 
 
-def get_mode_key(message):
+def get_mode_key(message: Message) -> tuple[int, int, str]:
     chat_id = message.chat.id
     user_id = message.from_user.id if message.from_user else 0
     return chat_id, user_id, str(chat_id)
 
 
-def _hash_key(value):
+def _hash_key(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
 class ChatQueue:
-    def __init__(self):
-        self._sems = {}
-        self._waiting = {}
-        self._locks = {}
+    def __init__(self) -> None:
+        self._sems: dict[int, asyncio.Semaphore] = {}
+        self._waiting: dict[int, int] = {}
+        self._locks: dict[int, asyncio.Lock] = {}
 
-    def _lock(self, chat_id):
+    def _lock(self, chat_id: int) -> asyncio.Lock:
         if chat_id not in self._locks:
             self._locks[chat_id] = asyncio.Lock()
         return self._locks[chat_id]
 
-    def _sem(self, chat_id):
+    def _sem(self, chat_id: int) -> asyncio.Semaphore:
         if chat_id not in self._sems:
             self._sems[chat_id] = asyncio.Semaphore(MAX_CONCURRENT)
         return self._sems[chat_id]
 
-    async def acquire(self, chat_id):
+    async def acquire(self, chat_id: int) -> tuple[bool, bool]:
         sem = self._sem(chat_id)
         if sem.locked():
             async with self._lock(chat_id):
@@ -63,40 +66,40 @@ class ChatQueue:
         await sem.acquire()
         return True, False
 
-    def release(self, chat_id):
+    def release(self, chat_id: int) -> None:
         self._sem(chat_id).release()
 
 
 class FFmpegQueue:
-    def __init__(self):
-        self._locks = {}
+    def __init__(self) -> None:
+        self._locks: dict[tuple, asyncio.Lock] = {}
 
-    def _lock(self, key):
+    def _lock(self, key: tuple) -> asyncio.Lock:
         if key not in self._locks:
             self._locks[key] = asyncio.Lock()
         return self._locks[key]
 
-    async def acquire(self, key):
+    async def acquire(self, key: tuple) -> None:
         await self._lock(key).acquire()
 
-    def release(self, key):
+    def release(self, key: tuple) -> None:
         lock = self._locks.get(key)
         if lock and lock.locked():
             lock.release()
 
 
 class RedisBase:
-    def __init__(self, client):
+    def __init__(self, client: aioredis.Redis | None) -> None:
         self._client = client
-        self._memory = {}
+        self._memory: dict[str, str] = {}
 
-    async def _get(self, key):
+    async def _get(self, key: str) -> str | None:
         if self._client:
             value = await self._client.get(key)
             return value.decode() if value else None
         return self._memory.get(key)
 
-    async def _set(self, key, value, ttl=None):
+    async def _set(self, key: str, value: str, ttl: int | None = None) -> None:
         if self._client:
             if ttl:
                 await self._client.set(key, value, ex=ttl)
@@ -105,7 +108,7 @@ class RedisBase:
         else:
             self._memory[key] = value
 
-    async def _del(self, key):
+    async def _del(self, key: str) -> None:
         if self._client:
             await self._client.delete(key)
         else:
@@ -113,37 +116,37 @@ class RedisBase:
 
 
 class ModeStorage(RedisBase):
-    async def get(self, mode_key):
+    async def get(self, mode_key: str) -> str:
         return await self._get(CACHE_PREFIX + f"mode:{mode_key}") or "voice"
 
-    async def set(self, mode_key, mode):
+    async def set(self, mode_key: str, mode: str) -> None:
         await self._set(CACHE_PREFIX + f"mode:{mode_key}", mode)
 
-    async def get_previous(self, mode_key):
+    async def get_previous(self, mode_key: str) -> str | None:
         return await self._get(CACHE_PREFIX + f"prev_mode:{mode_key}")
 
-    async def set_previous(self, mode_key, mode):
+    async def set_previous(self, mode_key: str, mode: str) -> None:
         await self._set(CACHE_PREFIX + f"prev_mode:{mode_key}", mode)
 
 
 class LangStorage(RedisBase):
-    async def get(self, mode_key):
+    async def get(self, mode_key: str) -> bool:
         return await self._get(CACHE_PREFIX + f"lang:{mode_key}") == "1"
 
-    async def set(self, mode_key, active):
+    async def set(self, mode_key: str, active: bool) -> None:
         await self._set(CACHE_PREFIX + f"lang:{mode_key}", "1" if active else "0")
 
 
 class LangCodeStorage(RedisBase):
-    async def get(self, mode_key):
+    async def get(self, mode_key: str) -> str:
         return await self._get(CACHE_PREFIX + f"lang_code:{mode_key}") or "en"
 
-    async def set(self, mode_key, code):
+    async def set(self, mode_key: str, code: str) -> None:
         await self._set(CACHE_PREFIX + f"lang_code:{mode_key}", code)
 
 
 class ReplyCounter(RedisBase):
-    async def next_index(self, user_id, size):
+    async def next_index(self, user_id: int, size: int) -> int:
         key = CACHE_PREFIX + f"reply:{user_id}"
         value = await self._get(key)
         index = int(value) if value else 0
@@ -152,59 +155,59 @@ class ReplyCounter(RedisBase):
 
 
 class AdtStorage(RedisBase):
-    async def get_messages(self, mode_key):
+    async def get_messages(self, mode_key: str) -> list[int]:
         value = await self._get(CACHE_PREFIX + f"adt:{mode_key}")
         return [int(item) for item in value.split(",") if item] if value else []
 
-    async def save_messages(self, mode_key, message_ids):
+    async def save_messages(self, mode_key: str, message_ids: list[int]) -> None:
         await self._set(CACHE_PREFIX + f"adt:{mode_key}", ",".join(map(str, message_ids)))
 
 
 class ButtonCycleStorage(RedisBase):
-    async def get_index(self, chat_id):
+    async def get_index(self, chat_id: int) -> int:
         value = await self._get(CACHE_PREFIX + f"btn_cycle:{chat_id}")
         return int(value) if value else 0
 
-    async def advance(self, chat_id, total):
+    async def advance(self, chat_id: int, total: int) -> None:
         index = await self.get_index(chat_id)
         await self._set(CACHE_PREFIX + f"btn_cycle:{chat_id}", str((index + 1) % total))
 
 
-def _redis_client(url):
+def _redis_client(url: str | None) -> aioredis.Redis | None:
     if not url:
         return None
     return aioredis.from_url(url, health_check_interval=48, socket_keepalive=True)
 
 
-def build_storage(url):
+def build_storage(url: str | None) -> RedisStorage | None:
     return RedisStorage.from_url(url, health_check_interval=48, socket_keepalive=True) if url else None
 
 
-def _build(cls, url):
+def _build(cls, url: str | None):
     return cls(_redis_client(url))
 
 
-def build_counter(url):
+def build_counter(url: str | None) -> ReplyCounter:
     return _build(ReplyCounter, url)
 
 
-def build_modes(url):
+def build_modes(url: str | None) -> ModeStorage:
     return _build(ModeStorage, url)
 
 
-def build_adt(url):
+def build_adt(url: str | None) -> AdtStorage:
     return _build(AdtStorage, url)
 
 
-def build_lang(url):
+def build_lang(url: str | None) -> LangStorage:
     return _build(LangStorage, url)
 
 
-def build_lang_code(url):
+def build_lang_code(url: str | None) -> LangCodeStorage:
     return _build(LangCodeStorage, url)
 
 
-def build_btn_cycle(url):
+def build_btn_cycle(url: str | None) -> ButtonCycleStorage:
     return _build(ButtonCycleStorage, url)
 
 

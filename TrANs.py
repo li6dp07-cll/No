@@ -31,14 +31,12 @@ def cleanup(chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: 
     process_path = os.path.join(BASE_DIR, root, str(user_id), str(temp_id))
     user_path = os.path.join(BASE_DIR, root, str(user_id))
     root_path = os.path.join(BASE_DIR, root)
-
     if os.path.isdir(process_path):
         for filename in os.listdir(process_path):
             try:
                 os.remove(os.path.join(process_path, filename))
             except OSError:
                 pass
-
     _try_rmdir(process_path)
     _try_rmdir(user_path)
     _try_rmdir(root_path)
@@ -54,11 +52,9 @@ def fix_format(text: str) -> str:
     result: list[str] = []
     previous = ""
     length = len(text)
-
     for index, char in enumerate(text):
         is_word_end = (index == length - 1) or not text[index + 1].isalnum()
         lowered = char.lower()
-
         if lowered == "s":
             result.append("S" if previous == "s" else "s")
         elif char == "h" and is_word_end:
@@ -74,10 +70,8 @@ def fix_format(text: str) -> str:
             result.append(lowered)
         else:
             result.append(char)
-
         if result:
             previous = result[-1]
-
     return "".join(result)
 
 
@@ -94,7 +88,6 @@ def make_name(info: dict, fallback: str) -> str:
     publisher = _clean_name_part(info.get("uploader") or "")
     channel_name = _clean_name_part(info.get("channel") or "")
     title_clean = _clean_title_part(info.get("title") or "")
-
     if publisher and title_clean:
         name = f"{publisher} - {title_clean}"
     elif channel_name and title_clean:
@@ -107,7 +100,6 @@ def make_name(info: dict, fallback: str) -> str:
         name = channel_name
     else:
         name = fallback
-
     return name.rstrip() or fallback
 
 
