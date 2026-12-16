@@ -7,6 +7,7 @@ from Reply import (
     INTRUDER_ALLOWED,
     INTRUDER_DENIED,
     LANG_MSG,
+    MODE_ANIMATION,
     MODE_DENIED,
     MODE_MSG,
     NOTE_MSG,
@@ -274,15 +275,47 @@ def _move_button(layout, btn_id, direction):
         if direction == "right":
             if c_idx + 1 < len(row):
                 row[c_idx], row[c_idx + 1] = row[c_idx + 1], row[c_idx]
+            else:
+                row.insert(0, row.pop(c_idx))
         elif direction == "left":
             if c_idx - 1 >= 0:
                 row[c_idx], row[c_idx - 1] = row[c_idx - 1], row[c_idx]
-        elif direction in ("up", "down"):
-            target_row = r_idx - 1 if direction == "up" else r_idx + 1
-            if 0 <= target_row < len(layout):
-                target = layout[target_row]
+            else:
+                row.append(row.pop(c_idx))
+        elif direction == "up":
+            if r_idx == 0:
+                return
+            target = layout[r_idx - 1]
+            if c_idx < len(target):
+                row[c_idx], target[c_idx] = target[c_idx], row[c_idx]
+            else:
+                mid = len(target) // 2
+                target.insert(mid, row.pop(c_idx))
+                if not row:
+                    layout.pop(r_idx)
+        elif direction == "down":
+            if r_idx == len(layout) - 1:
+                if c_idx == len(row) - 1 and len(layout) > 1:
+                    row.pop(c_idx)
+                    target = layout[0]
+                    mid = len(target) // 2
+                    target.insert(mid, btn_id)
+                    if not row:
+                        layout.pop(r_idx)
+                else:
+                    row.pop(c_idx)
+                    layout.append([btn_id])
+                    if not row:
+                        layout.pop(r_idx)
+            else:
+                target = layout[r_idx + 1]
                 if c_idx < len(target):
                     row[c_idx], target[c_idx] = target[c_idx], row[c_idx]
+                else:
+                    mid = len(target) // 2
+                    target.insert(mid, row.pop(c_idx))
+                    if not row:
+                        layout.pop(r_idx)
         return
 
 
@@ -316,7 +349,7 @@ def _detect_kind(callback) -> str:
     if callback.data.startswith("animation") or "animation" in callback.data:
         return "animation"
     text = callback.message.text or ""
-    if "ستيكر" in text:
+    if MODE_ANIMATION in text:
         return "animation"
     return "note"
 
