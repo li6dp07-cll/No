@@ -20,8 +20,6 @@ from Reply import (
     LAYOUT_DONE,
     LAYOUT_OPEN,
     NOTE_CROP_ALT,
-    NOTE_CROP_LEFT,
-    NOTE_CROP_RIGHT,
     PORTRAIT,
 )
 from bToN import _style, _toggle_button
@@ -85,11 +83,11 @@ def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
     labels = _BTN_LABELS[kind]
     if btn_id == "crop_top":
         if kind == "note" and settings.get("crop_alt"):
-            return NOTE_CROP_RIGHT
+            return ARROW_RIGHT
         return labels["crop_top"]
     if btn_id == "crop_bottom":
         if kind == "note" and settings.get("crop_alt"):
-            return NOTE_CROP_LEFT
+            return ARROW_LEFT
         return labels["crop_bottom"]
     if btn_id == "enable":
         return labels["enable"][0]
