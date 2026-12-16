@@ -359,4 +359,4 @@ async def process_url(
     finally:
         if wait_message:
             await safe_delete(wait_message)
-        await queue.release(chat_id)
+        queue.release(chat_id)
