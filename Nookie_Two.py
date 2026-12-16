@@ -364,12 +364,12 @@ async def handle_callback(callback: CallbackQuery, modes, adt, lang, lang_code, 
         await _handle_toggle_state(callback, field, owner_id, mode_key, modes, lang, lang_code, animation, note, default)
 
     elif action == "back":
-        mode_markup = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
+        markup = await mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private)
         if field == "default":
-            await callback.message.edit_reply_markup(reply_markup=mode_markup)
+            await callback.message.edit_reply_markup(reply_markup=markup)
             await callback.answer()
             return
-        await callback.message.edit_text(MODE_MSG, reply_markup=mode_markup)
+        await callback.message.edit_text(MODE_MSG, reply_markup=markup)
 
     elif action == "toggle":
         await _toggle_mode(modes, field, mode_key)
