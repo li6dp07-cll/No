@@ -52,7 +52,7 @@ def _rotation_filters(settings: dict) -> list[str]:
             "transpose=2,transpose=2,transpose=2" if double_rot else "transpose=2"
         )
     elif double_rot:
-        filters.append("transpose=1,transpose=1,transpose=1")
+        filters.append("transpose=2,transpose=2,transpose=2,transpose=2")
     return filters
 
 

@@ -1,11 +1,27 @@
+import asyncio
 import logging
 import os
 import random
 
 from aiogram import Bot
-from aiogram.types import FSInputFile, Message
+from aiogram.types import (
+    FSInputFile,
+    InputMediaAnimation,
+    InputMediaAudio,
+    InputMediaDocument,
+    InputMediaVideo,
+    Message,
+)
 
-from Reply import LINK_FAIL_TEXT, LOADING_TEXT, WAIT_TEXT
+from Reply import (
+    BUTTON_NAMES,
+    LINK_FAIL_TEXT,
+    LINK_FAIL_WORDS,
+    PARTIAL_FAIL_MSG,
+    PROGRESS_TEXT,
+    WAIT_TEXT,
+)
+from bToN import build_specific_markup
 from cAsh import ffmpeg_queue, get_mode_key, queue, safe_delete
 from cAsh_Two import AnimationSettings, DefaultSettings, FileIdCache, NoteSettings
 from FFMpe import to_animation, to_note_trim, to_voice
@@ -42,6 +58,13 @@ async def _send(message, use_answer, text=None, **kwargs):
     if use_answer:
         return await message.answer(text, **kwargs)
     return await message.reply(text, **kwargs)
+
+
+async def _next_markup(btn_cycle, chat_id: int):
+    index = await btn_cycle.get_index(chat_id)
+    markup = build_specific_markup(index)
+    await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
+    return markup
 
 
 async def send_cached(
@@ -147,11 +170,14 @@ async def process_entry(
     animation,
     note,
     file_cache,
+    status,
+    btn_cycle,
     use_answer: bool = False,
-) -> bool:
+    progress_cb=None,
+) -> tuple[bool, bool, bool]:
     entry_url = entry.get("webpage_url") or entry.get("url")
     if not entry_url:
-        return False
+        return False, False, False
     chat_id, user_id, mode_key = get_mode_key(message)
     is_private = message.chat.type == "private"
     workdir = user_dir(chat_id, user_id, message.bot.id, is_private, temp_id)
@@ -162,24 +188,24 @@ async def process_entry(
             cached = await file_cache.get(entry_url, mode, cache_settings)
             if cached:
                 if await send_cached(cached, message, mode, use_answer):
-                    return True
+                    return True, False, False
                 await file_cache.delete(entry_url, mode, cache_settings)
         if mode == "voice":
-            _, in_path = await download(entry_url, base)
+            _, in_path = await download(entry_url, base, progress_cb)
             out_path = os.path.join(workdir, "voice.ogg")
             if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(
                 out_path
             ):
-                sent = await (
-                    message.answer_voice(FSInputFile(out_path))
-                    if use_answer
-                    else message.reply_voice(FSInputFile(out_path))
+                markup = await _next_markup(btn_cycle, chat_id)
+                sent = await status.edit_media(
+                    InputMediaAudio(media=FSInputFile(out_path)),
+                    reply_markup=markup,
                 )
-                await file_cache.set(entry_url, mode, sent.voice.file_id, None)
-                return True
-            return False
+                await file_cache.set(entry_url, mode, sent.audio.file_id, None)
+                return True, False, True
+            return False, True, False
         if mode == "note":
-            _, in_path = await download_merge(entry_url, base)
+            _, in_path = await download(entry_url, base, progress_cb)
             out_path = os.path.join(workdir, "note.mp4")
             if await run_ffmpeg_op(
                 message, to_note_trim, in_path, out_path, "0", None, cache_settings
@@ -192,31 +218,54 @@ async def process_entry(
                 await file_cache.set(
                     entry_url, mode, sent.video_note.file_id, cache_settings
                 )
-                return True
-            return False
+                return True, False, False
+            return False, True, False
         if mode == "animation":
-            _, in_path = await download_merge(entry_url, base)
+            _, in_path = await download(entry_url, base, progress_cb)
             out_path = os.path.join(workdir, "animation.mp4")
             if await run_ffmpeg_op(
                 message, to_animation, in_path, out_path, cache_settings
             ) and os.path.exists(out_path):
-                sent = await (
-                    message.answer_animation(FSInputFile(out_path))
-                    if use_answer
-                    else message.reply_animation(FSInputFile(out_path))
+                markup = await _next_markup(btn_cycle, chat_id)
+                sent = await status.edit_media(
+                    InputMediaAnimation(media=FSInputFile(out_path)),
+                    reply_markup=markup,
                 )
                 await file_cache.set(
                     entry_url, mode, sent.animation.file_id, cache_settings
                 )
-                return True
-            return False
-        info, in_path = await download_merge(entry_url, base)
+                return True, False, True
+            return False, True, False
+        info, in_path = await download_merge(entry_url, base, progress_cb)
         if not (in_path and os.path.exists(in_path)):
-            return False
+            return False, False, False
         fallback = str(entry.get("id") or temp_id)
-        return await _send_default(
-            info, in_path, message, entry_url, file_cache, cache_settings, fallback, use_answer
-        )
+        if cache_settings.get("send_as", "document") == "video":
+            markup = await _next_markup(btn_cycle, chat_id)
+            sent = await status.edit_media(
+                InputMediaVideo(media=FSInputFile(in_path)),
+                reply_markup=markup,
+            )
+            if sent.video:
+                await file_cache.set(
+                    entry_url, "default", sent.video.file_id, cache_settings
+                )
+        else:
+            ext = os.path.splitext(in_path)[1]
+            filename = f"{make_name(info, fallback)}{ext}"
+            markup = await _next_markup(btn_cycle, chat_id)
+            sent = await status.edit_media(
+                InputMediaDocument(
+                    media=FSInputFile(in_path, filename=filename),
+                    disable_content_type_detection=True,
+                ),
+                reply_markup=markup,
+            )
+            if sent.document:
+                await file_cache.set(
+                    entry_url, "default", sent.document.file_id, cache_settings
+                )
+        return True, False, True
     finally:
         cleanup(chat_id, user_id, message.bot.id, is_private, temp_id)
 
@@ -231,6 +280,7 @@ async def process_url(
     note,
     default,
     file_cache,
+    btn_cycle,
     use_answer: bool = False,
 ) -> None:
     chat_id, _, _ = get_mode_key(message)
@@ -241,15 +291,35 @@ async def process_url(
     try:
         if waited:
             wait_message = await _send(message, use_answer, WAIT_TEXT)
-        status = await _send(message, use_answer, LOADING_TEXT)
+        status = await _send(message, use_answer, PROGRESS_TEXT.format(0))
+        loop = asyncio.get_running_loop()
+
+        def _progress_hook(d):
+            if d.get("status") != "downloading":
+                return
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            if not total:
+                return
+            pct = int(d.get("downloaded_bytes", 0) * 100 / total)
+            bucket = pct // 25
+            if bucket <= _progress_hook.last:
+                return
+            _progress_hook.last = bucket
+            asyncio.run_coroutine_threadsafe(
+                status.edit_text(PROGRESS_TEXT.format(pct)), loop
+            )
+
+        _progress_hook.last = -1
         failed = True
+        ffmpeg_failed = 0
+        status_edited = False
         try:
             entries = await get_entries(url)
             if not entries:
                 raise RuntimeError("no results")
             sent_count = 0
             for entry in entries:
-                if await process_entry(
+                sent_ok, ffmpeg_failed_entry, edited = await process_entry(
                     entry,
                     message,
                     mode,
@@ -258,17 +328,31 @@ async def process_url(
                     animation,
                     note,
                     file_cache,
+                    status,
+                    btn_cycle,
                     use_answer,
-                ):
+                    _progress_hook,
+                )
+                if sent_ok:
                     sent_count += 1
+                    status_edited = status_edited or edited
+                elif ffmpeg_failed_entry:
+                    ffmpeg_failed += 1
             if sent_count > 0:
                 failed = False
         except Exception as exc:
             log.warning("link failed %s: %s", message.message_id, exc)
         finally:
-            await safe_delete(status)
-            if failed:
-                await _send(message, use_answer, LINK_FAIL_TEXT)
+            if status_edited:
+                pass
+            elif failed:
+                await status.edit_text(
+                    LINK_FAIL_TEXT.format(random.choice(LINK_FAIL_WORDS))
+                )
+            elif ffmpeg_failed > 0:
+                await status.edit_text(PARTIAL_FAIL_MSG)
+            else:
+                await safe_delete(status)
     finally:
         if wait_message:
             await safe_delete(wait_message)

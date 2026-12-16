@@ -3,7 +3,12 @@ import os
 import random
 
 from aiogram import Bot
-from aiogram.types import FSInputFile, Message
+from aiogram.types import (
+    FSInputFile,
+    InputMediaAnimation,
+    InputMediaAudio,
+    Message,
+)
 
 from Reply import (
     CONVERT_WAIT_MSG,
@@ -152,6 +157,7 @@ async def handle_media_request(
     workdir = user_dir(chat_id, user_id, bot.id, is_private, temp_id)
     base = str(reply.message_id)
     in_path = os.path.join(workdir, base)
+    edited = False
     try:
         telegram_file = await bot.get_file(media.file_id)
         await bot.download_file(telegram_file.file_path, in_path)
@@ -160,7 +166,10 @@ async def handle_media_request(
             if await run_ffmpeg_op(
                 message, to_animation, in_path, out_path, settings
             ) and os.path.exists(out_path):
-                sent = await message.reply_animation(FSInputFile(out_path))
+                sent = await wait_message.edit_media(
+                    InputMediaAnimation(media=FSInputFile(out_path))
+                )
+                edited = True
                 await file_cache.set_by_source(
                     media_file_id,
                     f"direct_{text}",
@@ -170,7 +179,8 @@ async def handle_media_request(
                     mode_name,
                 )
             else:
-                await message.reply(LINK_FAIL_TEXT)
+                await wait_message.edit_text(LINK_FAIL_TEXT)
+                edited = True
         elif is_note:
             out_path = os.path.join(workdir, f"{base}.mp4")
             if await run_ffmpeg_op(
@@ -186,28 +196,36 @@ async def handle_media_request(
                     mode_name,
                 )
             else:
-                await message.reply(LINK_FAIL_TEXT)
+                await wait_message.edit_text(LINK_FAIL_TEXT)
+                edited = True
         else:
             out_path = os.path.join(workdir, f"{base}.ogg")
             if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(
                 out_path
             ):
-                sent = await message.reply_voice(FSInputFile(out_path))
+                sent = await wait_message.edit_media(
+                    InputMediaAudio(media=FSInputFile(out_path))
+                )
+                edited = True
                 await file_cache.set_by_source(
                     media_file_id,
                     f"direct_{text}",
                     detail,
-                    sent.voice.file_id,
+                    sent.audio.file_id,
                     None,
                     mode_name,
                 )
             else:
-                await message.reply(NO_AUDIO_MSG.format(source_name))
+                await wait_message.edit_text(NO_AUDIO_MSG.format(source_name))
+                edited = True
     except Exception as exc:
         log.warning("media failed %s: %s", message.message_id, exc)
-        await message.reply(LINK_FAIL_TEXT)
+        if not edited:
+            await wait_message.edit_text(LINK_FAIL_TEXT)
+            edited = True
     finally:
-        await safe_delete(wait_message)
+        if not edited:
+            await safe_delete(wait_message)
         cleanup(chat_id, user_id, bot.id, is_private, temp_id)
     return True
 

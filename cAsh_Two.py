@@ -1,5 +1,3 @@
-import json
-
 from cAsh import CACHE_PREFIX, FILE_ID_TTL, RedisBase, _build, _hash_key
 
 
@@ -243,44 +241,6 @@ class CleanStorage(RedisBase):
         await self._set(CACHE_PREFIX + f"clean:{mode_key}", "1" if active else "0")
 
 
-class BtnLayoutStorage(RedisBase):
-    async def get(self, kind: str, mode_key: str) -> list[list[str]] | None:
-        value = await self._get(CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}")
-        if not value:
-            return None
-        try:
-            return json.loads(value)
-        except Exception:
-            return None
-
-    async def set(self, kind: str, mode_key: str, layout: list[list[str]]) -> None:
-        await self._set(
-            CACHE_PREFIX + f"btn_layout:{kind}:{mode_key}", json.dumps(layout)
-        )
-
-
-class BtnEditStorage(RedisBase):
-    async def get(self, kind: str, mode_key: str) -> dict:
-        value = await self._get(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}")
-        if not value:
-            return {"selected": None, "moved": False, "original": None}
-        try:
-            data = json.loads(value)
-            return {
-                "selected": data.get("selected"),
-                "moved": bool(data.get("moved", False)),
-                "original": data.get("original"),
-            }
-        except Exception:
-            return {"selected": None, "moved": False, "original": None}
-
-    async def set(self, kind: str, mode_key: str, state: dict) -> None:
-        await self._set(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}", json.dumps(state))
-
-    async def clear(self, kind: str, mode_key: str) -> None:
-        await self._del(CACHE_PREFIX + f"btn_edit:{kind}:{mode_key}")
-
-
 def build_animation(url: str | None) -> AnimationSettings:
     return _build(AnimationSettings, url)
 
@@ -311,11 +271,3 @@ def build_restrict(url: str | None) -> RestrictStorage:
 
 def build_clean(url: str | None) -> CleanStorage:
     return _build(CleanStorage, url)
-
-
-def build_btn_layout(url: str | None) -> BtnLayoutStorage:
-    return _build(BtnLayoutStorage, url)
-
-
-def build_btn_edit(url: str | None) -> BtnEditStorage:
-    return _build(BtnEditStorage, url)

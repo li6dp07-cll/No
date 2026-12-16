@@ -12,9 +12,9 @@ from Reply import (
     BOT_TRIGGER,
     BUTTON_NAMES,
     EDIT_KEYWORDS,
-    INTRUDER_GROUP_MSG,
-    INTRUDER_PRIVATE_MSG,
+    INTRUDER_MSG,
     INTRUDER_PRIVATE_WORDS,
+    LINK_FAIL_WORDS,
     MODE_ANIMATION,
     MODE_DEFAULT,
     MODE_LANG,
@@ -30,7 +30,7 @@ from bToN import (
     build_mode_markup,
     build_specific_markup,
 )
-from bToN_Two import build_animation_markup, build_note_markup, default_layout
+from bToN_Two import build_animation_markup, build_note_markup
 from cAsh import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import set_edit_state
 from ediT_Two import handle_pending_edit
@@ -75,7 +75,7 @@ async def notify_intruder(
     owner_id = admin_ids[0]
     if message.chat.type == "private":
         word = random.choice(INTRUDER_PRIVATE_WORDS)
-        body = INTRUDER_PRIVATE_MSG.format(word)
+        body = INTRUDER_MSG.format(word)
         text = f'<a href="tg://user?id={target_id}">{body}</a>'
         try:
             await bot.send_message(
@@ -95,7 +95,7 @@ async def notify_intruder(
         if group_owner
         else chat_title
     )
-    text = INTRUDER_GROUP_MSG.format(f"<tg-spoiler>{title_html}</tg-spoiler>")
+    text = INTRUDER_MSG.format(f"<tg-spoiler>{title_html}</tg-spoiler>")
     await bot.send_message(
         owner_id,
         text,
@@ -103,6 +103,13 @@ async def notify_intruder(
         parse_mode="HTML",
         disable_web_page_preview=True,
     )
+
+
+def _pick_random_reply(index: int) -> str:
+    reply_text = RANDOM_REPLIES[index]
+    if "{}" in reply_text:
+        reply_text = reply_text.format(random.choice(LINK_FAIL_WORDS))
+    return reply_text
 
 
 async def _open_section(
@@ -119,24 +126,18 @@ async def _open_section(
     lang,
     lang_code,
     is_private,
-    btn_layout,
 ):
     current_mode = await modes.get(mode_key)
     if text == MODE_ANIMATION:
-        layout = await btn_layout.get("animation", mode_key) or default_layout(
-            "animation"
-        )
         markup = build_animation_markup(
             await animation.get(mode_key),
             user_id,
             mode_key,
             current_mode == "animation",
-            layout,
         )
     elif text == MODE_NOTE:
-        layout = await btn_layout.get("note", mode_key) or default_layout("note")
         markup = build_note_markup(
-            await note.get(mode_key), user_id, mode_key, current_mode == "note", layout
+            await note.get(mode_key), user_id, mode_key, current_mode == "note"
         )
     elif text == MODE_DEFAULT:
         markup = build_default_markup(
@@ -173,8 +174,6 @@ async def handle_message(
     pending,
     restrict,
     clean,
-    btn_layout,
-    btn_edit,
     admin_ids,
 ) -> None:
     if message.chat.type == "channel":
@@ -216,7 +215,7 @@ async def handle_message(
             if is_private:
                 index = await counter.next_index(user_id, len(RANDOM_REPLIES))
                 await message.reply(
-                    RANDOM_REPLIES[index],
+                    _pick_random_reply(index),
                     reply_markup=await _random_markup(btn_cycle, chat_id),
                 )
             return
@@ -237,6 +236,7 @@ async def handle_message(
             note,
             default,
             file_cache,
+            btn_cycle,
             use_answer,
         )
         return
@@ -269,7 +269,6 @@ async def handle_message(
                 lang,
                 lang_code,
                 is_private,
-                btn_layout,
             )
             return
     if is_private and await lang.get(mode_key):
@@ -280,7 +279,7 @@ async def handle_message(
     if is_private or text == BOT_TRIGGER:
         index = await counter.next_index(user_id, len(RANDOM_REPLIES))
         await message.reply(
-            RANDOM_REPLIES[index],
+            _pick_random_reply(index),
             reply_markup=await _random_markup(btn_cycle, chat_id),
         )
 
@@ -300,8 +299,6 @@ def make_handler(
     pending,
     restrict,
     clean,
-    btn_layout,
-    btn_edit,
     admin_ids,
 ):
     async def on_message(message, bot):
@@ -322,8 +319,6 @@ def make_handler(
             pending,
             restrict,
             clean,
-            btn_layout,
-            btn_edit,
             admin_ids,
         )
 
@@ -345,8 +340,6 @@ def make_handler(
             btn_cycle,
             file_cache,
             pending,
-            btn_layout,
-            btn_edit,
             handle_message,
         )
 
@@ -369,8 +362,6 @@ def register(
     pending,
     restrict,
     clean,
-    btn_layout,
-    btn_edit,
     admin_ids,
 ):
     handler, callback = make_handler(
@@ -388,8 +379,6 @@ def register(
         pending,
         restrict,
         clean,
-        btn_layout,
-        btn_edit,
         admin_ids,
     )
     dispatcher.message.register(handler, F.text)

@@ -6,7 +6,15 @@ import re
 from aiogram import Bot
 from aiogram.types import Message
 
-from Reply import EDIT_FAIL_MSG, EDIT_SEPARATOR_MSG
+from Reply import (
+    EDIT_FAIL_MSG,
+    EDIT_SEPARATOR_MSG,
+    MEDIA_ANIMATION,
+    MEDIA_AUDIO_FILE,
+    MEDIA_DOC,
+    MEDIA_NOTE,
+    MEDIA_VIDEO,
+)
 from cAsh import safe_delete
 from cAsh_Two import FileIdCache
 from FFMpe import _trim, _trim_reencode, _trim_voice_reencode
@@ -24,6 +32,15 @@ from ediT import (
 
 log = logging.getLogger("voicebot")
 
+_MEDIA_NAMES = {
+    "voice": MEDIA_AUDIO_FILE,
+    "note": MEDIA_NOTE,
+    "animation": MEDIA_ANIMATION,
+    "video": MEDIA_VIDEO,
+    "document": MEDIA_DOC,
+    "audio": MEDIA_AUDIO_FILE,
+}
+
 
 async def handle_pending_edit(
     message: Message, bot: Bot, file_cache: FileIdCache
@@ -38,8 +55,8 @@ async def handle_pending_edit(
     if not media:
         return False
     media_type, file_id, src_ext = media
-    if src_ext is None and media_type in ("video", "document"):
-        await message.reply(EDIT_FAIL_MSG)
+    if src_ext is None and media_type in ("video", "document", "audio"):
+        await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
         return True
     text_value = message.text.strip()
     clean_text = re.sub(r"[/\-]", " ", text_value)
@@ -94,9 +111,9 @@ async def handle_pending_edit(
                 file_id, action, detail, _file_id_of(sent, media_type)
             )
         else:
-            await message.reply(EDIT_FAIL_MSG)
+            await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
     except Exception:
-        await message.reply(EDIT_FAIL_MSG)
+        await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
     finally:
         cleanup(chat_id, user_id, bot.id, is_private, temp_id)
     return True

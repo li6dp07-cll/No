@@ -16,9 +16,6 @@ from Reply import (
     FLIP,
     LANDSCAPE,
     LANG_BACK,
-    LAYOUT_CANCEL,
-    LAYOUT_DONE,
-    LAYOUT_OPEN,
     NOTE_CROP_ALT,
     PORTRAIT,
 )
@@ -37,16 +34,13 @@ _LABELS = {
     "crop_top": CROP_TOP,
     "crop_bottom": CROP_BOTTOM,
     "crop_alt": NOTE_CROP_ALT,
-    "arrow_right": ARROW_RIGHT,
-    "arrow_left": ARROW_LEFT,
 }
 
-_DEFAULT_LAYOUT = {
+_DEFAULT_ROWS = {
     "animation": [
         ["dimensions"],
         ["portrait", "enable", "landscape"],
         ["double_rotate", "flip"],
-        ["crop_bottom", "crop_top"],
     ],
     "note": [
         ["dimensions"],
@@ -61,10 +55,6 @@ def _label(btn_id):
     return _LABELS.get(btn_id)
 
 
-def default_layout(kind: str) -> list[list[str]]:
-    return [row[:] for row in _DEFAULT_LAYOUT[kind]]
-
-
 def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
     if btn_id == "crop_top":
         if kind == "note" and settings.get("crop_alt"):
@@ -77,16 +67,7 @@ def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
     return _label(btn_id)
 
 
-def _feature_button(
-    kind, btn_id, settings, owner_id, mode_key, is_active, selected, edit_mode
-):
-    if edit_mode:
-        style = "success" if btn_id == selected else "danger"
-        return InlineKeyboardButton(
-            text=_btn_display(kind, btn_id, settings),
-            callback_data=f"layout_select:{kind}:{btn_id}|{owner_id}|{mode_key}",
-            style=style,
-        )
+def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active):
     if btn_id == "enable":
         return _toggle_button(DISABLE, ENABLE, kind, is_active, owner_id, mode_key)
     if btn_id == "dimensions":
@@ -138,29 +119,19 @@ def _feature_button(
 
 
 def build_feature_markup(
-    kind, settings, owner_id, mode_key, is_active, layout=None
+    kind, settings, owner_id, mode_key, is_active
 ) -> InlineKeyboardMarkup:
-    layout = layout or default_layout(kind)
     rows = []
-    for row in layout:
+    for row in _DEFAULT_ROWS[kind]:
         buttons = []
         for btn_id in row:
             btn = _feature_button(
-                kind, btn_id, settings, owner_id, mode_key, is_active, None, False
+                kind, btn_id, settings, owner_id, mode_key, is_active
             )
             if btn is not None:
                 buttons.append(btn)
         if buttons:
             rows.append(buttons)
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text=LAYOUT_OPEN,
-                callback_data=f"layout_open|{owner_id}|{mode_key}",
-                style="primary",
-            )
-        ]
-    )
     rows.append(
         [
             InlineKeyboardButton(
@@ -173,71 +144,11 @@ def build_feature_markup(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_layout_edit_markup(
-    kind, settings, owner_id, mode_key, is_active, layout, selected, moved
-) -> InlineKeyboardMarkup:
-    rows = []
-    for row in layout:
-        buttons = []
-        for btn_id in row:
-            btn = _feature_button(
-                kind, btn_id, settings, owner_id, mode_key, is_active, selected, True
-            )
-            if btn is not None:
-                buttons.append(btn)
-        if buttons:
-            rows.append(buttons)
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text=ARROW_RIGHT,
-                callback_data=f"layout_move:right:{kind}|{owner_id}|{mode_key}",
-                style="primary",
-            ),
-            InlineKeyboardButton(
-                text=CROP_TOP,
-                callback_data=f"layout_move:up:{kind}|{owner_id}|{mode_key}",
-                style="primary",
-            ),
-            InlineKeyboardButton(
-                text=CROP_BOTTOM,
-                callback_data=f"layout_move:down:{kind}|{owner_id}|{mode_key}",
-                style="primary",
-            ),
-            InlineKeyboardButton(
-                text=ARROW_LEFT,
-                callback_data=f"layout_move:left:{kind}|{owner_id}|{mode_key}",
-                style="primary",
-            ),
-        ]
-    )
-    if selected and moved:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=LAYOUT_DONE,
-                    callback_data=f"layout_done:{kind}|{owner_id}|{mode_key}",
-                    style="primary",
-                )
-            ]
-        )
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text=LAYOUT_CANCEL,
-                callback_data=f"layout_cancel:{kind}|{owner_id}|{mode_key}",
-                style="danger",
-            )
-        ]
-    )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
 def build_animation_markup(
-    settings, owner_id, mode_key, is_active, layout=None
+    settings, owner_id, mode_key, is_active
 ) -> InlineKeyboardMarkup:
     return build_feature_markup(
-        "animation", settings, owner_id, mode_key, is_active, layout
+        "animation", settings, owner_id, mode_key, is_active
     )
 
 
@@ -248,9 +159,9 @@ def build_animation_dimensions_markup(
 
 
 def build_note_markup(
-    settings, owner_id, mode_key, is_active, layout=None
+    settings, owner_id, mode_key, is_active
 ) -> InlineKeyboardMarkup:
-    return build_feature_markup("note", settings, owner_id, mode_key, is_active, layout)
+    return build_feature_markup("note", settings, owner_id, mode_key, is_active)
 
 
 def build_note_dimensions_markup(settings, owner_id, mode_key) -> InlineKeyboardMarkup:

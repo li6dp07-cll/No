@@ -15,6 +15,7 @@ _REPLIERS = {
     "animation": lambda message, file_id: message.reply_animation(file_id),
     "document": lambda message, file_id: message.reply_document(file_id),
     "video": lambda message, file_id: message.reply_video(file_id),
+    "audio": lambda message, file_id: message.reply_audio(file_id),
 }
 
 _FILE_ID_KEYS = {
@@ -23,6 +24,7 @@ _FILE_ID_KEYS = {
     "animation": "animation",
     "document": "document",
     "video": "video",
+    "audio": "audio",
 }
 
 _FORCED_EXT = {"voice": ".ogg", "note": ".mp4", "animation": ".mp4"}
@@ -74,6 +76,8 @@ def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
         return "video", message.video.file_id, _ext_from_name(message.video.file_name)
     if message.animation:
         return "animation", message.animation.file_id, ".mp4"
+    if message.audio:
+        return "audio", message.audio.file_id, _ext_from_name(message.audio.file_name)
     if message.document:
         return (
             "document",

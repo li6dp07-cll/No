@@ -19,8 +19,6 @@ from cAsh import (
 from cAsh_Two import (
     build_allowed,
     build_animation,
-    build_btn_edit,
-    build_btn_layout,
     build_clean,
     build_default,
     build_file_cache,
@@ -73,8 +71,6 @@ async def main() -> None:
         build_pending(REDIS_URL),
         build_restrict(REDIS_URL),
         build_clean(REDIS_URL),
-        build_btn_layout(REDIS_URL),
-        build_btn_edit(REDIS_URL),
         admin_ids,
     )
     await send_boot_notice(bot)
