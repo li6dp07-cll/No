@@ -18,6 +18,7 @@ from Reply import (
     EDIT_FAIL_MSG,
     EDIT_SEPARATOR_MSG,
     MEDIA_ANIMATION,
+    MEDIA_AUDIO,
     MEDIA_AUDIO_FILE,
     MEDIA_DOC,
     MEDIA_NOTE,
@@ -42,7 +43,7 @@ from ediT import (
 log = logging.getLogger("voicebot")
 
 _MEDIA_NAMES = {
-    "voice": MEDIA_AUDIO_FILE,
+    "voice": MEDIA_AUDIO,
     "note": MEDIA_NOTE,
     "animation": MEDIA_ANIMATION,
     "video": MEDIA_VIDEO,
