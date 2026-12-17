@@ -10,12 +10,24 @@ log = logging.getLogger("voicebot")
 EDIT_STATE = {}
 
 _REPLIERS = {
-    "voice": lambda message, file_id: message.reply_audio(file_id),
-    "note": lambda message, file_id: message.reply_video_note(file_id),
-    "animation": lambda message, file_id: message.reply_animation(file_id),
-    "document": lambda message, file_id: message.reply_document(file_id),
-    "video": lambda message, file_id: message.reply_video(file_id),
-    "audio": lambda message, file_id: message.reply_audio(file_id),
+    "voice": lambda message, file_id, markup=None: message.reply_audio(
+        file_id, reply_markup=markup
+    ),
+    "note": lambda message, file_id, markup=None: message.reply_video_note(
+        file_id, reply_markup=markup
+    ),
+    "animation": lambda message, file_id, markup=None: message.reply_animation(
+        file_id, reply_markup=markup
+    ),
+    "document": lambda message, file_id, markup=None: message.reply_document(
+        file_id, reply_markup=markup
+    ),
+    "video": lambda message, file_id, markup=None: message.reply_video(
+        file_id, reply_markup=markup
+    ),
+    "audio": lambda message, file_id, markup=None: message.reply_audio(
+        file_id, reply_markup=markup
+    ),
 }
 
 _FILE_ID_KEYS = {
@@ -87,12 +99,12 @@ def _extract_media(message: Message) -> tuple[str, str, str | None] | None:
     return None
 
 
-def _reply_cached(message: Message, media_type: str, file_id: str):
-    return _REPLIERS[media_type](message, file_id)
+def _reply_cached(message: Message, media_type: str, file_id: str, markup=None):
+    return _REPLIERS[media_type](message, file_id, markup)
 
 
-def _send_file(message: Message, media_type: str, path: str):
-    return _reply_cached(message, media_type, FSInputFile(path))
+def _send_file(message: Message, media_type: str, path: str, markup=None):
+    return _reply_cached(message, media_type, FSInputFile(path), markup)
 
 
 def _file_id_of(sent, media_type: str) -> str:

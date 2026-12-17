@@ -193,10 +193,12 @@ async def handle_message(
         return
     text = message.text.strip()
     chat_id, user_id, mode_key = get_mode_key(message)
-    if await handle_pending_edit(message, bot, file_cache):
+    if await handle_pending_edit(message, bot, file_cache, btn_cycle):
         return
     if message.reply_to_message and text in (MODE_NOTE, MODE_VOICE, MODE_ANIMATION):
-        if await handle_media_request(message, bot, text, animation, note, file_cache):
+        if await handle_media_request(
+            message, bot, text, animation, note, file_cache, btn_cycle
+        ):
             return
     if message.reply_to_message and text.startswith(EDIT_KEYWORDS):
         reply = message.reply_to_message

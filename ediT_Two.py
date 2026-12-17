@@ -4,9 +4,17 @@ import random
 import re
 
 from aiogram import Bot
-from aiogram.types import Message
+from aiogram.types import (
+    FSInputFile,
+    InputMediaAnimation,
+    InputMediaAudio,
+    InputMediaDocument,
+    InputMediaVideo,
+    Message,
+)
 
 from Reply import (
+    BUTTON_NAMES,
     EDIT_FAIL_MSG,
     EDIT_SEPARATOR_MSG,
     MEDIA_ANIMATION,
@@ -15,6 +23,7 @@ from Reply import (
     MEDIA_NOTE,
     MEDIA_VIDEO,
 )
+from bToN import build_specific_markup
 from cAsh import safe_delete
 from cAsh_Two import FileIdCache
 from FFMpe import _trim, _trim_reencode, _trim_voice_reencode
@@ -41,9 +50,18 @@ _MEDIA_NAMES = {
     "audio": MEDIA_AUDIO_FILE,
 }
 
+_EDIT_MEDIA_TYPES = ("animation", "video", "audio", "document")
+
+
+async def _next_markup(btn_cycle, chat_id: int):
+    index = await btn_cycle.get_index(chat_id)
+    markup = build_specific_markup(index)
+    await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
+    return markup
+
 
 async def handle_pending_edit(
-    message: Message, bot: Bot, file_cache: FileIdCache
+    message: Message, bot: Bot, file_cache: FileIdCache, btn_cycle
 ) -> bool:
     user_id = message.from_user.id
     if user_id not in EDIT_STATE:
@@ -76,21 +94,22 @@ async def handle_pending_edit(
         return True
     detail = f"{start_value}:{end_value}"
     action = f"edit_{media_type}"
+    chat_id = message.chat.id
     cached = await file_cache.get_by_source(file_id, action, detail)
     if cached:
         try:
-            await _reply_cached(message, media_type, cached)
+            markup = await _next_markup(btn_cycle, chat_id)
+            await _reply_cached(message, media_type, cached, markup)
             await safe_delete(prompt_message)
             return True
         except Exception:
             await file_cache.delete_by_source(file_id, action, detail)
-    await safe_delete(prompt_message)
-    chat_id = message.chat.id
     is_private = message.chat.type == "private"
     temp_id = random.randint(100000, 999999)
     workdir = user_dir(chat_id, user_id, bot.id, is_private, temp_id)
     base = str(media_message.message_id)
     in_path = os.path.join(workdir, base)
+    edited = False
     try:
         telegram_file = await bot.get_file(file_id)
         await bot.download_file(telegram_file.file_path, in_path)
@@ -106,7 +125,32 @@ async def handle_pending_edit(
             message, trim_func, in_path, out_path, start_value, end_value
         )
         if success:
-            sent = await _send_file(message, media_type, out_path)
+            if media_type in _EDIT_MEDIA_TYPES:
+                markup = await _next_markup(btn_cycle, chat_id)
+                if media_type == "animation":
+                    sent = await prompt_message.edit_media(
+                        InputMediaAnimation(media=FSInputFile(out_path)),
+                        reply_markup=markup,
+                    )
+                elif media_type == "video":
+                    sent = await prompt_message.edit_media(
+                        InputMediaVideo(media=FSInputFile(out_path)),
+                        reply_markup=markup,
+                    )
+                elif media_type == "audio":
+                    sent = await prompt_message.edit_media(
+                        InputMediaAudio(media=FSInputFile(out_path)),
+                        reply_markup=markup,
+                    )
+                else:
+                    sent = await prompt_message.edit_media(
+                        InputMediaDocument(media=FSInputFile(out_path)),
+                        reply_markup=markup,
+                    )
+                edited = True
+            else:
+                markup = await _next_markup(btn_cycle, chat_id)
+                sent = await _send_file(message, media_type, out_path, markup)
             await file_cache.set_by_source(
                 file_id, action, detail, _file_id_of(sent, media_type)
             )
@@ -115,5 +159,7 @@ async def handle_pending_edit(
     except Exception:
         await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
     finally:
+        if not edited:
+            await safe_delete(prompt_message)
         cleanup(chat_id, user_id, bot.id, is_private, temp_id)
     return True

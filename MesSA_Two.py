@@ -11,6 +11,7 @@ from aiogram.types import (
 )
 
 from Reply import (
+    BUTTON_NAMES,
     CONVERT_WAIT_MSG,
     LINK_FAIL_TEXT,
     MEDIA_ANIMATION,
@@ -27,6 +28,7 @@ from Reply import (
     TARGET_NOTE,
     TARGET_VOICE,
 )
+from bToN import build_specific_markup
 from MesSA import check_is_admin, run_ffmpeg_op
 from cAsh import get_mode_key, safe_delete
 from cAsh_Two import AnimationSettings, FileIdCache, NoteSettings
@@ -94,6 +96,13 @@ def _voice_allowed(reply, media) -> bool:
     return True
 
 
+async def _next_markup(btn_cycle, chat_id: int):
+    index = await btn_cycle.get_index(chat_id)
+    markup = build_specific_markup(index)
+    await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
+    return markup
+
+
 async def handle_media_request(
     message: Message,
     bot: Bot,
@@ -101,6 +110,7 @@ async def handle_media_request(
     animation: AnimationSettings,
     note: NoteSettings,
     file_cache: FileIdCache,
+    btn_cycle,
 ) -> bool:
     reply = message.reply_to_message
     extracted = _media_and_kind(reply)
@@ -126,30 +136,6 @@ async def handle_media_request(
         settings = await note.get(mode_key)
     else:
         settings = None
-    if not is_animation:
-        cached = await file_cache.get_by_source(
-            media_file_id,
-            f"direct_{text}",
-            detail,
-            None if mode_name == "voice" else settings,
-            mode_name,
-        )
-        if cached:
-            try:
-                await (
-                    message.reply_audio(cached)
-                    if text == MODE_VOICE
-                    else message.reply_video_note(cached)
-                )
-                return True
-            except Exception:
-                await file_cache.delete_by_source(
-                    media_file_id,
-                    f"direct_{text}",
-                    detail,
-                    None if mode_name == "voice" else settings,
-                    mode_name,
-                )
     wait_text = CONVERT_WAIT_MSG.format(source_name, _TARGET_NAMES[text])
     wait_message = await message.reply(wait_text)
     is_private = message.chat.type == "private"
@@ -159,6 +145,30 @@ async def handle_media_request(
     in_path = os.path.join(workdir, base)
     edited = False
     try:
+        if not is_animation:
+            cached = await file_cache.get_by_source(
+                media_file_id,
+                f"direct_{text}",
+                detail,
+                None if mode_name == "voice" else settings,
+                mode_name,
+            )
+            if cached:
+                if text == MODE_VOICE:
+                    markup = await _next_markup(btn_cycle, chat_id)
+                    sent = await wait_message.edit_media(
+                        InputMediaAudio(media=cached),
+                        reply_markup=markup,
+                    )
+                    edited = True
+                    return True
+                else:
+                    markup = await _next_markup(btn_cycle, chat_id)
+                    sent = await message.reply_video_note(
+                        cached, reply_markup=markup
+                    )
+                    await safe_delete(wait_message)
+                    return True
         telegram_file = await bot.get_file(media.file_id)
         await bot.download_file(telegram_file.file_path, in_path)
         if is_animation:
@@ -166,8 +176,10 @@ async def handle_media_request(
             if await run_ffmpeg_op(
                 message, to_animation, in_path, out_path, settings
             ) and os.path.exists(out_path):
+                markup = await _next_markup(btn_cycle, chat_id)
                 sent = await wait_message.edit_media(
-                    InputMediaAnimation(media=FSInputFile(out_path))
+                    InputMediaAnimation(media=FSInputFile(out_path)),
+                    reply_markup=markup,
                 )
                 edited = True
                 await file_cache.set_by_source(
@@ -186,7 +198,10 @@ async def handle_media_request(
             if await run_ffmpeg_op(
                 message, to_note_trim, in_path, out_path, "0", None, settings
             ):
-                sent = await message.reply_video_note(FSInputFile(out_path))
+                markup = await _next_markup(btn_cycle, chat_id)
+                sent = await message.reply_video_note(
+                    FSInputFile(out_path), reply_markup=markup
+                )
                 await file_cache.set_by_source(
                     media_file_id,
                     f"direct_{text}",
@@ -203,8 +218,10 @@ async def handle_media_request(
             if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(
                 out_path
             ):
+                markup = await _next_markup(btn_cycle, chat_id)
                 sent = await wait_message.edit_media(
-                    InputMediaAudio(media=FSInputFile(out_path))
+                    InputMediaAudio(media=FSInputFile(out_path)),
+                    reply_markup=markup,
                 )
                 edited = True
                 await file_cache.set_by_source(

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import random
+import time
 
 from aiogram import Bot
 from aiogram.types import (
@@ -68,40 +69,78 @@ async def _next_markup(btn_cycle, chat_id: int):
 
 
 async def send_cached(
-    file_id: str, message: Message, mode: str, use_answer: bool = False
+    file_id: str,
+    message: Message,
+    mode: str,
+    cache_settings: dict | None = None,
+    use_answer: bool = False,
+    status=None,
+    btn_cycle=None,
+    chat_id: int = 0,
 ) -> bool:
     try:
         if mode == "voice":
-            await (
-                message.answer_audio(file_id)
-                if use_answer
-                else message.reply_audio(file_id)
-            )
+            if status is not None:
+                markup = (
+                    await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+                )
+                await status.edit_media(
+                    InputMediaAudio(media=file_id), reply_markup=markup
+                )
+            else:
+                await (
+                    message.answer_audio(file_id)
+                    if use_answer
+                    else message.reply_audio(file_id)
+                )
         elif mode == "note":
+            markup = await _next_markup(btn_cycle, chat_id) if btn_cycle else None
             await (
-                message.answer_video_note(file_id)
+                message.answer_video_note(file_id, reply_markup=markup)
                 if use_answer
-                else message.reply_video_note(file_id)
+                else message.reply_video_note(file_id, reply_markup=markup)
             )
         elif mode == "animation":
-            await (
-                message.answer_animation(file_id)
-                if use_answer
-                else message.reply_animation(file_id)
-            )
+            if status is not None:
+                markup = (
+                    await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+                )
+                await status.edit_media(
+                    InputMediaAnimation(media=file_id), reply_markup=markup
+                )
+            else:
+                await (
+                    message.answer_animation(file_id)
+                    if use_answer
+                    else message.reply_animation(file_id)
+                )
         else:
-            try:
-                await (
-                    message.answer_video(file_id)
-                    if use_answer
-                    else message.reply_video(file_id)
+            send_as = (cache_settings or {}).get("send_as", "document")
+            if status is not None:
+                markup = (
+                    await _next_markup(btn_cycle, chat_id) if btn_cycle else None
                 )
-            except Exception:
-                await (
-                    message.answer_document(file_id)
-                    if use_answer
-                    else message.reply_document(file_id)
-                )
+                if send_as == "video":
+                    await status.edit_media(
+                        InputMediaVideo(media=file_id), reply_markup=markup
+                    )
+                else:
+                    await status.edit_media(
+                        InputMediaDocument(media=file_id), reply_markup=markup
+                    )
+            else:
+                try:
+                    await (
+                        message.answer_video(file_id)
+                        if use_answer
+                        else message.reply_video(file_id)
+                    )
+                except Exception:
+                    await (
+                        message.answer_document(file_id)
+                        if use_answer
+                        else message.reply_document(file_id)
+                    )
         return True
     except Exception as exc:
         log.warning("cached file_id failed: %s", exc)
@@ -187,8 +226,18 @@ async def process_entry(
         if file_cache:
             cached = await file_cache.get(entry_url, mode, cache_settings)
             if cached:
-                if await send_cached(cached, message, mode, use_answer):
-                    return True, False, False
+                edited = mode in ("voice", "animation", "default")
+                if await send_cached(
+                    cached,
+                    message,
+                    mode,
+                    cache_settings,
+                    use_answer,
+                    status,
+                    btn_cycle,
+                    chat_id,
+                ):
+                    return True, False, edited
                 await file_cache.delete(entry_url, mode, cache_settings)
         if mode == "voice":
             _, in_path = await download(entry_url, base, progress_cb)
@@ -210,10 +259,15 @@ async def process_entry(
             if await run_ffmpeg_op(
                 message, to_note_trim, in_path, out_path, "0", None, cache_settings
             ):
+                markup = await _next_markup(btn_cycle, chat_id)
                 sent = await (
-                    message.answer_video_note(FSInputFile(out_path))
+                    message.answer_video_note(
+                        FSInputFile(out_path), reply_markup=markup
+                    )
                     if use_answer
-                    else message.reply_video_note(FSInputFile(out_path))
+                    else message.reply_video_note(
+                        FSInputFile(out_path), reply_markup=markup
+                    )
                 )
                 await file_cache.set(
                     entry_url, mode, sent.video_note.file_id, cache_settings
@@ -293,6 +347,7 @@ async def process_url(
             wait_message = await _send(message, use_answer, WAIT_TEXT)
         status = await _send(message, use_answer, PROGRESS_TEXT.format(0))
         loop = asyncio.get_running_loop()
+        _progress_hook.last_time = 0.0
 
         def _progress_hook(d):
             try:
@@ -301,18 +356,22 @@ async def process_url(
                 total = d.get("total_bytes") or d.get("total_bytes_estimate")
                 if not total:
                     return
-                pct = int(d.get("downloaded_bytes", 0) * 100 / total)
-                bucket = pct // 25
-                if bucket <= _progress_hook.last:
+                now = time.monotonic()
+                if now - _progress_hook.last_time < 1.2:
                     return
-                _progress_hook.last = bucket
-                asyncio.run_coroutine_threadsafe(
-                    status.edit_text(PROGRESS_TEXT.format(pct)), loop
-                )
+                _progress_hook.last_time = now
+                pct = int(d.get("downloaded_bytes", 0) * 100 / total)
+
+                async def _edit():
+                    try:
+                        await status.edit_text(PROGRESS_TEXT.format(pct))
+                    except Exception:
+                        pass
+
+                asyncio.run_coroutine_threadsafe(_edit(), loop)
             except Exception:
                 pass
 
-        _progress_hook.last = -1
         failed = True
         ffmpeg_failed = 0
         status_edited = False
