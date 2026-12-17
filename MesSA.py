@@ -2,7 +2,6 @@ import asyncio
 import logging
 import os
 import random
-import time
 
 from aiogram import Bot
 from aiogram.types import (
@@ -26,7 +25,7 @@ from cAsh import ffmpeg_queue, get_mode_key, queue, safe_delete
 from cAsh_Two import AnimationSettings, DefaultSettings, FileIdCache, NoteSettings
 from FFMpe import to_animation, to_note_trim, to_voice
 from TrANs import cleanup, make_name, user_dir
-from yTdLp import download, download_merge, get_entries
+from yTdLp import download, download_audio, download_merge, get_entries
 
 log = logging.getLogger("voicebot")
 
@@ -204,7 +203,6 @@ async def process_entry(
     status,
     btn_cycle,
     use_answer: bool = False,
-    progress_cb=None,
 ) -> tuple[bool, bool, bool]:
     entry_url = entry.get("webpage_url") or entry.get("url")
     if not entry_url:
@@ -232,7 +230,7 @@ async def process_entry(
                     return True, False, edited
                 await file_cache.delete(entry_url, mode, cache_settings)
         if mode == "voice":
-            _, in_path = await download(entry_url, base, progress_cb)
+            _, in_path = await download_audio(entry_url, base)
             out_path = os.path.join(workdir, "voice.ogg")
             if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(
                 out_path
@@ -247,7 +245,7 @@ async def process_entry(
                 return True, False, False
             return False, True, False
         if mode == "note":
-            _, in_path = await download(entry_url, base, progress_cb)
+            _, in_path = await download(entry_url, base)
             out_path = os.path.join(workdir, "note.mp4")
             if await run_ffmpeg_op(
                 message, to_note_trim, in_path, out_path, "0", None, cache_settings
@@ -268,7 +266,7 @@ async def process_entry(
                 return True, False, False
             return False, True, False
         if mode == "animation":
-            _, in_path = await download(entry_url, base, progress_cb)
+            _, in_path = await download(entry_url, base)
             out_path = os.path.join(workdir, "animation.mp4")
             if await run_ffmpeg_op(
                 message, to_animation, in_path, out_path, cache_settings
@@ -283,7 +281,7 @@ async def process_entry(
                 )
                 return True, False, True
             return False, True, False
-        info, in_path = await download_merge(entry_url, base, progress_cb)
+        info, in_path = await download_merge(entry_url, base)
         if not (in_path and os.path.exists(in_path)):
             return False, False, False
         fallback = str(entry.get("id") or temp_id)
@@ -338,33 +336,7 @@ async def process_url(
     try:
         if waited:
             wait_message = await _send(message, use_answer, WAIT_TEXT)
-        status = await _send(message, use_answer, PROGRESS_TEXT.format(0))
-        loop = asyncio.get_running_loop()
-        _progress_hook.last_time = 0.0
-
-        def _progress_hook(d):
-            try:
-                if d.get("status") != "downloading":
-                    return
-                total = d.get("total_bytes") or d.get("total_bytes_estimate")
-                if not total:
-                    return
-                now = time.monotonic()
-                if now - _progress_hook.last_time < 1.2:
-                    return
-                _progress_hook.last_time = now
-                pct = int(d.get("downloaded_bytes", 0) * 100 / total)
-
-                async def _edit():
-                    try:
-                        await status.edit_text(PROGRESS_TEXT.format(pct))
-                    except Exception:
-                        pass
-
-                asyncio.run_coroutine_threadsafe(_edit(), loop)
-            except Exception:
-                pass
-
+        status = await _send(message, use_answer, PROGRESS_TEXT)
         failed = True
         ffmpeg_failed = 0
         status_edited = False
@@ -386,7 +358,6 @@ async def process_url(
                     status,
                     btn_cycle,
                     use_answer,
-                    _progress_hook,
                 )
                 if sent_ok:
                     sent_count += 1

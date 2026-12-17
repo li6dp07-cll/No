@@ -20,7 +20,7 @@ def _extract_entries(url: str) -> list[dict]:
     return [info]
 
 
-def _download(url: str, base: str, format_spec: str, progress_cb=None) -> tuple[dict, str]:
+def _download(url: str, base: str, format_spec: str) -> tuple[dict, str]:
     options = {
         "format": format_spec,
         "outtmpl": base + ".%(ext)s",
@@ -29,8 +29,6 @@ def _download(url: str, base: str, format_spec: str, progress_cb=None) -> tuple[
         "noplaylist": True,
         "max_filesize": MAX_FILESIZE,
     }
-    if progress_cb is not None:
-        options["progress_hooks"] = [progress_cb]
     with yt_dlp.YoutubeDL(options) as ydl:
         info = ydl.extract_info(url, download=True)
         path = ydl.prepare_filename(info)
@@ -43,9 +41,13 @@ async def get_entries(url: str) -> list[dict]:
     return await asyncio.to_thread(_extract_entries, url)
 
 
-async def download(url: str, base: str, progress_cb=None) -> tuple[dict, str]:
-    return await asyncio.to_thread(_download, url, base, "b", progress_cb)
+async def download(url: str, base: str) -> tuple[dict, str]:
+    return await asyncio.to_thread(_download, url, base, "b")
 
 
-async def download_merge(url: str, base: str, progress_cb=None) -> tuple[dict, str]:
-    return await asyncio.to_thread(_download, url, base, "bv+ba/b", progress_cb)
+async def download_audio(url: str, base: str) -> tuple[dict, str]:
+    return await asyncio.to_thread(_download, url, base, "ba/b")
+
+
+async def download_merge(url: str, base: str) -> tuple[dict, str]:
+    return await asyncio.to_thread(_download, url, base, "bv+ba/b")

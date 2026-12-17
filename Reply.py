@@ -47,7 +47,7 @@ EDIT_SEPARATOR_MSG = (
     "يقبل / و - ويلزم ان يكون ماقبلهم وبعدهم disTANce"
 )
 EDIT_FAIL_MSG = "المدة غير مدعومه او ان {} غير صالح\nالمعذرة"
-PROGRESS_TEXT = "{}%"
+PROGRESS_TEXT = "كصر ثوب الشرف لو\nالناس طولانه"
 LINK_FAIL_TEXT = "الرابط مو مدعوم لو الموقع ينيج العق\n{} يلا"
 LINK_FAIL_WORDS = ("كسي", "طيزي", "عيري")
 PARTIAL_FAIL_MSG = "فشل بعض التنسيقات من اداء عملهم\nالمطلوب"
