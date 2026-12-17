@@ -10,6 +10,7 @@ from aiogram.types import (
     InputMediaAudio,
     InputMediaDocument,
     InputMediaVideo,
+    InputMediaVoiceNote,
     Message,
 )
 
@@ -51,7 +52,7 @@ _MEDIA_NAMES = {
     "audio": MEDIA_AUDIO_FILE,
 }
 
-_EDIT_MEDIA_TYPES = ("animation", "video", "audio", "document")
+_EDIT_MEDIA_TYPES = ("voice", "animation", "video", "audio", "document")
 
 
 async def _next_markup(btn_cycle, chat_id: int):
@@ -128,7 +129,12 @@ async def handle_pending_edit(
         if success:
             if media_type in _EDIT_MEDIA_TYPES:
                 markup = await _next_markup(btn_cycle, chat_id)
-                if media_type == "animation":
+                if media_type == "voice":
+                    sent = await prompt_message.edit_media(
+                        InputMediaVoiceNote(media=FSInputFile(out_path)),
+                        reply_markup=markup,
+                    )
+                elif media_type == "animation":
                     sent = await prompt_message.edit_media(
                         InputMediaAnimation(media=FSInputFile(out_path)),
                         reply_markup=markup,
