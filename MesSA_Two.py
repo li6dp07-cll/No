@@ -6,7 +6,6 @@ from aiogram import Bot
 from aiogram.types import (
     FSInputFile,
     InputMediaAnimation,
-    InputMediaAudio,
     Message,
 )
 
@@ -156,11 +155,10 @@ async def handle_media_request(
             if cached:
                 if text == MODE_VOICE:
                     markup = await _next_markup(btn_cycle, chat_id)
-                    sent = await wait_message.edit_media(
-                        InputMediaAudio(media=cached),
-                        reply_markup=markup,
+                    sent = await message.reply_voice(
+                        cached, reply_markup=markup
                     )
-                    edited = True
+                    await safe_delete(wait_message)
                     return True
                 else:
                     markup = await _next_markup(btn_cycle, chat_id)
@@ -219,16 +217,14 @@ async def handle_media_request(
                 out_path
             ):
                 markup = await _next_markup(btn_cycle, chat_id)
-                sent = await wait_message.edit_media(
-                    InputMediaAudio(media=FSInputFile(out_path)),
-                    reply_markup=markup,
+                sent = await message.reply_voice(
+                    FSInputFile(out_path), reply_markup=markup
                 )
-                edited = True
                 await file_cache.set_by_source(
                     media_file_id,
                     f"direct_{text}",
                     detail,
-                    sent.audio.file_id,
+                    sent.voice.file_id,
                     None,
                     mode_name,
                 )
