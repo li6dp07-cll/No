@@ -16,7 +16,6 @@ from aiogram.types import (
 from Reply import (
     BUTTON_NAMES,
     EDIT_FAIL_MSG,
-    EDIT_SEPARATOR_MSG,
     MEDIA_ANIMATION,
     MEDIA_AUDIO,
     MEDIA_AUDIO_FILE,
@@ -75,7 +74,9 @@ async def handle_pending_edit(
         return False
     media_type, file_id, src_ext = media
     if src_ext is None and media_type in ("video", "document", "audio"):
-        await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
+        await prompt_message.edit_text(
+            EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type])
+        )
         return True
     text_value = message.text.strip()
     clean_text = re.sub(r"[/\-]", " ", text_value)
@@ -83,25 +84,56 @@ async def handle_pending_edit(
     if len(segments) == 1:
         start_value, end_value = "0", segments[0].strip()
         if _parse_time(end_value) is None:
-            await message.reply(EDIT_SEPARATOR_MSG)
+            await prompt_message.edit_text(
+                EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type])
+            )
             return True
     elif len(segments) == 2:
         start_value, end_value = segments[0].strip(), segments[1].strip()
         if _parse_time(start_value) is None or _parse_time(end_value) is None:
-            await message.reply(EDIT_SEPARATOR_MSG)
+            await prompt_message.edit_text(
+                EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type])
+            )
             return True
     else:
-        await message.reply(EDIT_SEPARATOR_MSG)
+        await prompt_message.edit_text(
+            EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type])
+        )
         return True
     detail = f"{start_value}:{end_value}"
     action = f"edit_{media_type}"
     chat_id = message.chat.id
+    edited = False
     cached = await file_cache.get_by_source(file_id, action, detail)
     if cached:
         try:
-            markup = await _next_markup(btn_cycle, chat_id)
-            await _reply_cached(message, media_type, cached, markup)
-            await safe_delete(prompt_message)
+            if media_type in _EDIT_MEDIA_TYPES:
+                markup = await _next_markup(btn_cycle, chat_id)
+                if media_type == "animation":
+                    sent = await prompt_message.edit_media(
+                        InputMediaAnimation(media=cached),
+                        reply_markup=markup,
+                    )
+                elif media_type == "video":
+                    sent = await prompt_message.edit_media(
+                        InputMediaVideo(media=cached),
+                        reply_markup=markup,
+                    )
+                elif media_type == "audio":
+                    sent = await prompt_message.edit_media(
+                        InputMediaAudio(media=cached),
+                        reply_markup=markup,
+                    )
+                else:
+                    sent = await prompt_message.edit_media(
+                        InputMediaDocument(media=cached),
+                        reply_markup=markup,
+                    )
+                edited = True
+            else:
+                markup = await _next_markup(btn_cycle, chat_id)
+                await _reply_cached(message, media_type, cached, markup)
+                await safe_delete(prompt_message)
             return True
         except Exception:
             await file_cache.delete_by_source(file_id, action, detail)
@@ -110,7 +142,6 @@ async def handle_pending_edit(
     workdir = user_dir(chat_id, user_id, bot.id, is_private, temp_id)
     base = str(media_message.message_id)
     in_path = os.path.join(workdir, base)
-    edited = False
     try:
         telegram_file = await bot.get_file(file_id)
         await bot.download_file(telegram_file.file_path, in_path)
@@ -156,9 +187,15 @@ async def handle_pending_edit(
                 file_id, action, detail, _file_id_of(sent, media_type)
             )
         else:
-            await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
+            await prompt_message.edit_text(
+                EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type])
+            )
+            edited = True
     except Exception:
-        await message.reply(EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type]))
+        await prompt_message.edit_text(
+            EDIT_FAIL_MSG.format(_MEDIA_NAMES[media_type])
+        )
+        edited = True
     finally:
         if not edited:
             await safe_delete(prompt_message)
