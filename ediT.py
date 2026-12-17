@@ -10,7 +10,7 @@ log = logging.getLogger("voicebot")
 EDIT_STATE = {}
 
 _REPLIERS = {
-    "voice": lambda message, file_id, markup=None: message.reply_audio(
+    "voice": lambda message, file_id, markup=None: message.reply_voice(
         file_id, reply_markup=markup
     ),
     "note": lambda message, file_id, markup=None: message.reply_video_note(
@@ -31,7 +31,7 @@ _REPLIERS = {
 }
 
 _FILE_ID_KEYS = {
-    "voice": "audio",
+    "voice": "voice",
     "note": "video_note",
     "animation": "animation",
     "document": "document",
