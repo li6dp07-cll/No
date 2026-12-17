@@ -9,7 +9,6 @@ from aiogram.types import (
     InputMediaAnimation,
     InputMediaDocument,
     InputMediaVideo,
-    InputMediaVoiceNote,
     Message,
 )
 
@@ -79,19 +78,12 @@ async def send_cached(
 ) -> bool:
     try:
         if mode == "voice":
-            if status is not None:
-                markup = (
-                    await _next_markup(btn_cycle, chat_id) if btn_cycle else None
-                )
-                await status.edit_media(
-                    InputMediaVoiceNote(media=file_id), reply_markup=markup
-                )
-            else:
-                await (
-                    message.answer_voice(file_id)
-                    if use_answer
-                    else message.reply_voice(file_id)
-                )
+            markup = await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+            await (
+                message.answer_voice(file_id, reply_markup=markup)
+                if use_answer
+                else message.reply_voice(file_id, reply_markup=markup)
+            )
         elif mode == "note":
             markup = await _next_markup(btn_cycle, chat_id) if btn_cycle else None
             await (
@@ -224,7 +216,7 @@ async def process_entry(
         if file_cache:
             cached = await file_cache.get(entry_url, mode, cache_settings)
             if cached:
-                edited = mode in ("voice", "animation", "default")
+                edited = mode in ("animation", "default")
                 if await send_cached(
                     cached,
                     message,
@@ -244,12 +236,13 @@ async def process_entry(
                 out_path
             ):
                 markup = await _next_markup(btn_cycle, chat_id)
-                sent = await status.edit_media(
-                    InputMediaVoiceNote(media=FSInputFile(out_path)),
-                    reply_markup=markup,
+                sent = await (
+                    message.answer_voice(FSInputFile(out_path), reply_markup=markup)
+                    if use_answer
+                    else message.reply_voice(FSInputFile(out_path), reply_markup=markup)
                 )
                 await file_cache.set(entry_url, mode, sent.voice.file_id, None)
-                return True, False, True
+                return True, False, False
             return False, True, False
         if mode == "note":
             _, in_path = await download(entry_url, base)
