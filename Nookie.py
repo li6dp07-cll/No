@@ -15,6 +15,8 @@ from Reply import (
     INTRUDER_MSG,
     INTRUDER_PRIVATE_WORDS,
     LINK_FAIL_WORDS,
+    MERGE_APPLY,
+    MERGE_KEYWORD,
     MODE_ANIMATION,
     MODE_DEFAULT,
     MODE_LANG,
@@ -31,6 +33,7 @@ from bToN import (
     build_specific_markup,
 )
 from bToN_Two import build_animation_markup, build_note_markup
+from bToN_cV import handle_label_change
 from cAsh import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import set_edit_state
 from ediT_Two import handle_pending_edit
@@ -40,6 +43,7 @@ from MesSA_Two import (
     handle_media_request,
     handle_translation_logic,
 )
+from sTick import handle_merge_keyword
 
 log = logging.getLogger("voicebot")
 URL_RE = re.compile(r"https?://\S+")
@@ -174,6 +178,8 @@ async def handle_message(
     pending,
     restrict,
     clean,
+    merge,
+    labels,
     admin_ids,
 ) -> None:
     if message.chat.type == "channel":
@@ -193,11 +199,18 @@ async def handle_message(
         return
     text = message.text.strip()
     chat_id, user_id, mode_key = get_mode_key(message)
+    if await handle_label_change(message, bot, text, labels, admin_ids[0]):
+        return
     if await handle_pending_edit(message, bot, file_cache, btn_cycle):
         return
     if message.reply_to_message and text in (MODE_NOTE, MODE_VOICE, MODE_ANIMATION):
         if await handle_media_request(
             message, bot, text, animation, note, file_cache, btn_cycle
+        ):
+            return
+    if message.reply_to_message and text in (MERGE_KEYWORD, MERGE_APPLY):
+        if await handle_merge_keyword(
+            message, bot, text, merge, note, file_cache, btn_cycle
         ):
             return
     if message.reply_to_message and text.startswith(EDIT_KEYWORDS):
@@ -301,6 +314,8 @@ def make_handler(
     pending,
     restrict,
     clean,
+    merge,
+    labels,
     admin_ids,
 ):
     async def on_message(message, bot):
@@ -321,6 +336,8 @@ def make_handler(
             pending,
             restrict,
             clean,
+            merge,
+            labels,
             admin_ids,
         )
 
@@ -342,6 +359,8 @@ def make_handler(
             btn_cycle,
             file_cache,
             pending,
+            merge,
+            labels,
             handle_message,
         )
 
@@ -364,6 +383,8 @@ def register(
     pending,
     restrict,
     clean,
+    merge,
+    labels,
     admin_ids,
 ):
     handler, callback = make_handler(
@@ -381,6 +402,8 @@ def register(
         pending,
         restrict,
         clean,
+        merge,
+        labels,
         admin_ids,
     )
     dispatcher.message.register(handler, F.text)

@@ -7,12 +7,15 @@ from aiogram import Bot, Dispatcher
 
 import Nookie
 from bToN import build_buttons, build_markup, parse_ids
+from bToN_cV import load_labels
 from cAsh import (
     build_adt,
     build_btn_cycle,
     build_counter,
+    build_labels,
     build_lang,
     build_lang_code,
+    build_merge,
     build_modes,
     build_storage,
 )
@@ -55,6 +58,8 @@ async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
     admin_ids = parse_ids(BOT_NOTICE)
+    labels = build_labels(REDIS_URL)
+    await load_labels(labels)
     Nookie.register(
         dispatcher,
         build_counter(REDIS_URL),
@@ -71,6 +76,8 @@ async def main() -> None:
         build_pending(REDIS_URL),
         build_restrict(REDIS_URL),
         build_clean(REDIS_URL),
+        build_merge(REDIS_URL),
+        labels,
         admin_ids,
     )
     await send_boot_notice(bot)

@@ -175,6 +175,41 @@ class ButtonCycleStorage(RedisBase):
         )
 
 
+class MergeStorage(RedisBase):
+    async def set(self, user_id: int, file_id: str, message_id: int) -> None:
+        await self._set(
+            CACHE_PREFIX + f"merge:{user_id}", f"{message_id}:{file_id}"
+        )
+
+    async def get(self, user_id: int) -> tuple[int, str] | None:
+        value = await self._get(CACHE_PREFIX + f"merge:{user_id}")
+        if not value or ":" not in value:
+            return None
+        message_id_str, file_id = value.split(":", 1)
+        try:
+            return int(message_id_str), file_id
+        except ValueError:
+            return None
+
+    async def clear(self, user_id: int) -> None:
+        await self._del(CACHE_PREFIX + f"merge:{user_id}")
+
+
+class LabelStorage(RedisBase):
+    async def get(self, key: str) -> tuple[str | None, str | None]:
+        value = await self._get(CACHE_PREFIX + f"label:{key}")
+        if not value:
+            return None, None
+        if "|" in value:
+            text, emoji_id = value.split("|", 1)
+            return text, emoji_id or None
+        return value, None
+
+    async def set(self, key: str, text: str, emoji_id: str | None = None) -> None:
+        value = f"{text}|{emoji_id}" if emoji_id else text
+        await self._set(CACHE_PREFIX + f"label:{key}", value)
+
+
 def _redis_client(url: str | None) -> aioredis.Redis | None:
     if not url:
         return None
@@ -217,6 +252,14 @@ def build_lang_code(url: str | None) -> LangCodeStorage:
 
 def build_btn_cycle(url: str | None) -> ButtonCycleStorage:
     return _build(ButtonCycleStorage, url)
+
+
+def build_merge(url: str | None) -> MergeStorage:
+    return _build(MergeStorage, url)
+
+
+def build_labels(url: str | None) -> LabelStorage:
+    return _build(LabelStorage, url)
 
 
 queue = ChatQueue()

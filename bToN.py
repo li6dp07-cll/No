@@ -3,25 +3,8 @@ import os
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from Reply import (
-    BUTTON_NAMES,
-    CLEAN_TOGGLE,
-    DEFAULT_SEND_DOCUMENT,
-    DEFAULT_SEND_VIDEO,
-    DISABLE,
-    ENABLE,
-    INTRUDER_ALLOW,
-    INTRUDER_DENY,
-    LANG_BACK,
-    LANG_ENG,
-    LANG_RUS,
-    MODE_ANIMATION,
-    MODE_DEFAULT,
-    MODE_LANG,
-    MODE_NOTE,
-    MODE_VOICE,
-    RESTRICT_TOGGLE,
-)
+from Reply import BUTTON_NAMES
+from bToN_cV import emoji_id, label
 
 log = logging.getLogger("voicebot")
 BUTTON_STYLES = ("primary", "success", "danger")
@@ -43,11 +26,21 @@ def _style(flag: bool) -> str:
     return "primary" if flag else "danger"
 
 
+def _button(text, key, callback_data, style=None):
+    return InlineKeyboardButton(
+        text=text,
+        icon_custom_emoji_id=emoji_id(key),
+        callback_data=callback_data,
+        style=style,
+    )
+
+
 def _toggle_button(
-    label_on, label_off, field, flag, owner_id, mode_key
+    label_on, label_off, field, flag, owner_id, mode_key, key_on, key_off
 ) -> InlineKeyboardButton:
     return InlineKeyboardButton(
         text=label_on if flag else label_off,
+        icon_custom_emoji_id=emoji_id(key_on) if flag else emoji_id(key_off),
         callback_data=f"toggle_state:{field}|{owner_id}|{mode_key}",
         style="primary" if flag else "danger",
     )
@@ -82,15 +75,17 @@ def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
 
 
 def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
-    allow = InlineKeyboardButton(
-        text=INTRUDER_ALLOW,
-        callback_data=f"intruder:allow:{target_id}",
-        style="primary",
+    allow = _button(
+        label("intruder_allow"),
+        "intruder_allow",
+        f"intruder:allow:{target_id}",
+        "primary",
     )
-    deny = InlineKeyboardButton(
-        text=INTRUDER_DENY,
-        callback_data=f"intruder:deny:{target_id}",
-        style="danger",
+    deny = _button(
+        label("intruder_deny"),
+        "intruder_deny",
+        f"intruder:deny:{target_id}",
+        "danger",
     )
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
 
@@ -105,25 +100,29 @@ def build_mode_markup(
     clean_active=False,
 ) -> InlineKeyboardMarkup:
     buttons = {
-        "voice": InlineKeyboardButton(
-            text=MODE_VOICE,
-            callback_data=f"toggle:voice|{owner_id}|{mode_key}",
-            style=_style(current_mode == "voice"),
+        "voice": _button(
+            label("mode_voice"),
+            "mode_voice",
+            f"toggle:voice|{owner_id}|{mode_key}",
+            _style(current_mode == "voice"),
         ),
-        "default": InlineKeyboardButton(
-            text=MODE_DEFAULT,
-            callback_data=f"default_menu|{owner_id}|{mode_key}",
-            style=_style(current_mode == "default"),
+        "default": _button(
+            label("mode_default"),
+            "mode_default",
+            f"default_menu|{owner_id}|{mode_key}",
+            _style(current_mode == "default"),
         ),
-        "animation": InlineKeyboardButton(
-            text=MODE_ANIMATION,
-            callback_data=f"animation_menu|{owner_id}|{mode_key}",
-            style=_style(current_mode == "animation"),
+        "animation": _button(
+            label("mode_animation"),
+            "mode_animation",
+            f"animation_menu|{owner_id}|{mode_key}",
+            _style(current_mode == "animation"),
         ),
-        "note": InlineKeyboardButton(
-            text=MODE_NOTE,
-            callback_data=f"note_menu|{owner_id}|{mode_key}",
-            style=_style(current_mode == "note"),
+        "note": _button(
+            label("mode_note"),
+            "mode_note",
+            f"note_menu|{owner_id}|{mode_key}",
+            _style(current_mode == "note"),
         ),
     }
     rows = [
@@ -133,30 +132,34 @@ def build_mode_markup(
     if is_private:
         rows.append(
             [
-                InlineKeyboardButton(
-                    text=MODE_LANG,
-                    callback_data=f"lang|{owner_id}|{mode_key}",
-                    style=_style(lang_active),
+                _button(
+                    label("mode_lang"),
+                    "mode_lang",
+                    f"lang|{owner_id}|{mode_key}",
+                    _style(lang_active),
                 ),
-                InlineKeyboardButton(
-                    text=CLEAN_TOGGLE,
-                    callback_data=f"clean_toggle|{owner_id}|{mode_key}",
-                    style=_style(clean_active),
+                _button(
+                    label("clean"),
+                    "clean",
+                    f"clean_toggle|{owner_id}|{mode_key}",
+                    _style(clean_active),
                 ),
             ]
         )
     else:
         rows.append(
             [
-                InlineKeyboardButton(
-                    text=CLEAN_TOGGLE,
-                    callback_data=f"clean_toggle|{owner_id}|{mode_key}",
-                    style=_style(clean_active),
+                _button(
+                    label("clean"),
+                    "clean",
+                    f"clean_toggle|{owner_id}|{mode_key}",
+                    _style(clean_active),
                 ),
-                InlineKeyboardButton(
-                    text=RESTRICT_TOGGLE,
-                    callback_data=f"restrict_toggle|{owner_id}|{mode_key}",
-                    style=_style(restrict_active),
+                _button(
+                    label("restrict"),
+                    "restrict",
+                    f"restrict_toggle|{owner_id}|{mode_key}",
+                    _style(restrict_active),
                 ),
             ]
         )
@@ -169,24 +172,38 @@ def build_default_markup(
     send_as = settings.get("send_as", "document")
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [_toggle_button(DISABLE, ENABLE, "default", is_active, owner_id, mode_key)],
             [
-                InlineKeyboardButton(
-                    text=DEFAULT_SEND_DOCUMENT,
-                    callback_data=f"default_set:document|{owner_id}|{mode_key}",
-                    style=_style(send_as == "document"),
+                _toggle_button(
+                    label("enable"),
+                    label("disable"),
+                    "default",
+                    is_active,
+                    owner_id,
+                    mode_key,
+                    "enable",
+                    "disable",
+                )
+            ],
+            [
+                _button(
+                    label("default_document"),
+                    "default_document",
+                    f"default_set:document|{owner_id}|{mode_key}",
+                    _style(send_as == "document"),
                 ),
-                InlineKeyboardButton(
-                    text=DEFAULT_SEND_VIDEO,
-                    callback_data=f"default_set:video|{owner_id}|{mode_key}",
-                    style=_style(send_as == "video"),
+                _button(
+                    label("default_video"),
+                    "default_video",
+                    f"default_set:video|{owner_id}|{mode_key}",
+                    _style(send_as == "video"),
                 ),
             ],
             [
-                InlineKeyboardButton(
-                    text=LANG_BACK,
-                    callback_data=f"back:default|{owner_id}|{mode_key}",
-                    style="success",
+                _button(
+                    label("back"),
+                    "back",
+                    f"back:default|{owner_id}|{mode_key}",
+                    "success",
                 )
             ],
         ]
@@ -198,24 +215,38 @@ def build_lang_markup(
 ) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [_toggle_button(DISABLE, ENABLE, "lang", lang_active, owner_id, mode_key)],
             [
-                InlineKeyboardButton(
-                    text=LANG_ENG,
-                    callback_data=f"setlang:en|{owner_id}|{mode_key}",
-                    style=_style(current_code == "en"),
+                _toggle_button(
+                    label("enable"),
+                    label("disable"),
+                    "lang",
+                    lang_active,
+                    owner_id,
+                    mode_key,
+                    "enable",
+                    "disable",
+                )
+            ],
+            [
+                _button(
+                    label("lang_eng"),
+                    "lang_eng",
+                    f"setlang:en|{owner_id}|{mode_key}",
+                    _style(current_code == "en"),
                 ),
-                InlineKeyboardButton(
-                    text=LANG_RUS,
-                    callback_data=f"setlang:ru|{owner_id}|{mode_key}",
-                    style=_style(current_code == "ru"),
+                _button(
+                    label("lang_rus"),
+                    "lang_rus",
+                    f"setlang:ru|{owner_id}|{mode_key}",
+                    _style(current_code == "ru"),
                 ),
             ],
             [
-                InlineKeyboardButton(
-                    text=LANG_BACK,
-                    callback_data=f"back:lang|{owner_id}|{mode_key}",
-                    style="success",
+                _button(
+                    label("back"),
+                    "back",
+                    f"back:lang|{owner_id}|{mode_key}",
+                    "success",
                 )
             ],
         ]

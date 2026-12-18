@@ -284,6 +284,8 @@ async def handle_callback(
     btn_cycle,
     file_cache,
     pending,
+    merge,
+    labels,
     handle_message_fn,
 ) -> None:
     if callback.message.chat.type == "channel":
@@ -310,6 +312,8 @@ async def handle_callback(
                 pending,
                 restrict,
                 clean,
+                merge,
+                labels,
                 admin_ids,
             )
 

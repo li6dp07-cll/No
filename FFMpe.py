@@ -150,3 +150,23 @@ async def to_animation(
         args.extend(["-vf", ",".join(filters)])
     args.extend(["-f", "mp4", out_path])
     return await _run_ffmpeg(*args)
+
+
+async def merge_audio_to_note(
+    video_path: str,
+    audio_path: str,
+    out_path: str,
+    duration: float | None = None,
+) -> bool:
+    args = ["-y", "-i", video_path, "-i", audio_path]
+    if duration:
+        args.extend(["-t", str(duration)])
+    args.extend(
+        [
+            "-map", "0:v:0",
+            "-map", "1:a:0",
+            "-c", "copy",
+        ]
+    )
+    args.append(out_path)
+    return await _run_ffmpeg(*args)

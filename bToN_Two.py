@@ -2,41 +2,10 @@ import logging
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from Reply import (
-    ARROW_LEFT,
-    ARROW_RIGHT,
-    CROP_BOTTOM,
-    CROP_TOP,
-    DIMENSIONS,
-    DIM_9_16,
-    DIM_16_9,
-    DISABLE,
-    DOUBLE_ROTATE,
-    ENABLE,
-    FLIP,
-    LANDSCAPE,
-    LANG_BACK,
-    NOTE_CROP_ALT,
-    NOTE_MUTE_ALT,
-    PORTRAIT,
-)
-from bToN import _style, _toggle_button
+from bToN import _button, _style, _toggle_button
+from bToN_cV import emoji_id, label
 
 log = logging.getLogger("voicebot")
-
-_LABELS = {
-    "enable": ENABLE,
-    "disable": DISABLE,
-    "landscape": LANDSCAPE,
-    "portrait": PORTRAIT,
-    "double_rotate": DOUBLE_ROTATE,
-    "flip": FLIP,
-    "dimensions": DIMENSIONS,
-    "crop_top": CROP_TOP,
-    "crop_bottom": CROP_BOTTOM,
-    "crop_alt": NOTE_CROP_ALT,
-    "crop_mute": NOTE_MUTE_ALT,
-}
 
 _DEFAULT_ROWS = {
     "animation": [
@@ -53,50 +22,57 @@ _DEFAULT_ROWS = {
 }
 
 
-def _label(btn_id):
-    return _LABELS.get(btn_id)
-
-
-def _btn_display(kind: str, btn_id: str, settings: dict) -> str:
+def _btn_display(kind: str, btn_id: str, settings: dict) -> tuple[str, str | None]:
     if btn_id == "crop_top":
         if kind == "note" and settings.get("crop_alt"):
-            return ARROW_RIGHT
-        return CROP_TOP
+            return "➡️", None
+        return label("crop_top"), emoji_id("crop_top")
     if btn_id == "crop_bottom":
         if kind == "note" and settings.get("crop_alt"):
-            return ARROW_LEFT
-        return CROP_BOTTOM
-    return _label(btn_id)
+            return "⬅️", None
+        return label("crop_bottom"), emoji_id("crop_bottom")
+    return label(btn_id), emoji_id(btn_id)
 
 
 def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active):
     if btn_id == "enable":
-        return _toggle_button(DISABLE, ENABLE, kind, is_active, owner_id, mode_key)
+        return _toggle_button(
+            label("enable"),
+            label("disable"),
+            kind,
+            is_active,
+            owner_id,
+            mode_key,
+            "enable",
+            "disable",
+        )
     if btn_id == "dimensions":
-        return InlineKeyboardButton(
-            text=DIMENSIONS,
-            callback_data=f"{kind}_dimensions_menu|{owner_id}|{mode_key}",
-            style=(
-                "success" if settings.get("crop_ratio", "none") == "none" else "primary"
-            ),
+        return _button(
+            label("dimensions"),
+            "dimensions",
+            f"{kind}_dimensions_menu|{owner_id}|{mode_key}",
+            "success" if settings.get("crop_ratio", "none") == "none" else "primary",
         )
     if btn_id in ("landscape", "portrait"):
-        return InlineKeyboardButton(
-            text=_label(btn_id),
-            callback_data=f"{kind}_set:{btn_id}|{owner_id}|{mode_key}",
-            style=_style(settings[btn_id]),
+        return _button(
+            label(btn_id),
+            btn_id,
+            f"{kind}_set:{btn_id}|{owner_id}|{mode_key}",
+            _style(settings[btn_id]),
         )
     if btn_id == "double_rotate":
-        return InlineKeyboardButton(
-            text=DOUBLE_ROTATE,
-            callback_data=f"{kind}_set:double_rotate|{owner_id}|{mode_key}",
-            style=_style(settings.get("double_rotate", False)),
+        return _button(
+            label("double_rotate"),
+            "double_rotate",
+            f"{kind}_set:double_rotate|{owner_id}|{mode_key}",
+            _style(settings.get("double_rotate", False)),
         )
     if btn_id == "flip":
-        return InlineKeyboardButton(
-            text=FLIP,
-            callback_data=f"{kind}_set:flip|{owner_id}|{mode_key}",
-            style=_style(settings["flip_left"]),
+        return _button(
+            label("flip"),
+            "flip",
+            f"{kind}_set:flip|{owner_id}|{mode_key}",
+            _style(settings["flip_left"]),
         )
     if btn_id in ("crop_top", "crop_bottom"):
         crop_pos = settings.get("crop_pos", "center")
@@ -106,22 +82,26 @@ def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active):
             if kind == "animation"
             else f"note_crop:{pos}|{owner_id}|{mode_key}"
         )
+        text, emoji = _btn_display(kind, btn_id, settings)
         return InlineKeyboardButton(
-            text=_btn_display(kind, btn_id, settings),
+            text=text,
+            icon_custom_emoji_id=emoji,
             callback_data=callback,
             style=_style(crop_pos == pos),
         )
     if btn_id == "crop_alt":
-        return InlineKeyboardButton(
-            text=NOTE_CROP_ALT,
-            callback_data=f"note_alt|{owner_id}|{mode_key}",
-            style=_style(settings.get("crop_alt", False)),
+        return _button(
+            label("crop_alt"),
+            "crop_alt",
+            f"note_alt|{owner_id}|{mode_key}",
+            _style(settings.get("crop_alt", False)),
         )
     if btn_id == "crop_mute":
-        return InlineKeyboardButton(
-            text=NOTE_MUTE_ALT,
-            callback_data=f"note_mute|{owner_id}|{mode_key}",
-            style=_style(settings.get("mute_audio", False)),
+        return _button(
+            label("crop_mute"),
+            "crop_mute",
+            f"note_mute|{owner_id}|{mode_key}",
+            _style(settings.get("mute_audio", False)),
         )
     return None
 
@@ -142,10 +122,11 @@ def build_feature_markup(
             rows.append(buttons)
     rows.append(
         [
-            InlineKeyboardButton(
-                text=LANG_BACK,
-                callback_data=f"back:{kind}|{owner_id}|{mode_key}",
-                style="success",
+            _button(
+                label("back"),
+                "back",
+                f"back:{kind}|{owner_id}|{mode_key}",
+                "success",
             )
         ]
     )
@@ -182,15 +163,17 @@ def _feature_dimensions_markup(
     crop_ratio = settings.get("crop_ratio", "none")
     rows = [
         [
-            InlineKeyboardButton(
-                text=DIM_9_16,
-                callback_data=f"{prefix}_dim_ratio:9_16|{owner_id}|{mode_key}",
-                style=_style(crop_ratio == "9:16"),
+            _button(
+                label("dim_9_16"),
+                "dim_9_16",
+                f"{prefix}_dim_ratio:9_16|{owner_id}|{mode_key}",
+                _style(crop_ratio == "9:16"),
             ),
-            InlineKeyboardButton(
-                text=DIM_16_9,
-                callback_data=f"{prefix}_dim_ratio:16_9|{owner_id}|{mode_key}",
-                style=_style(crop_ratio == "16:9"),
+            _button(
+                label("dim_16_9"),
+                "dim_16_9",
+                f"{prefix}_dim_ratio:16_9|{owner_id}|{mode_key}",
+                _style(crop_ratio == "16:9"),
             ),
         ]
     ]
@@ -198,24 +181,27 @@ def _feature_dimensions_markup(
         crop_pos = settings.get("crop_pos", "center")
         rows.append(
             [
-                InlineKeyboardButton(
-                    text=CROP_TOP,
-                    callback_data=f"animation_crop:top|{owner_id}|{mode_key}",
-                    style=_style(crop_pos == "top"),
+                _button(
+                    label("crop_top"),
+                    "crop_top",
+                    f"animation_crop:top|{owner_id}|{mode_key}",
+                    _style(crop_pos == "top"),
                 ),
-                InlineKeyboardButton(
-                    text=CROP_BOTTOM,
-                    callback_data=f"animation_crop:bottom|{owner_id}|{mode_key}",
-                    style=_style(crop_pos == "bottom"),
+                _button(
+                    label("crop_bottom"),
+                    "crop_bottom",
+                    f"animation_crop:bottom|{owner_id}|{mode_key}",
+                    _style(crop_pos == "bottom"),
                 ),
             ]
         )
     rows.append(
         [
-            InlineKeyboardButton(
-                text=LANG_BACK,
-                callback_data=f"{prefix}_menu|{owner_id}|{mode_key}",
-                style="success",
+            _button(
+                label("back"),
+                "back",
+                f"{prefix}_menu|{owner_id}|{mode_key}",
+                "success",
             )
         ]
     )
