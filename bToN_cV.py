@@ -93,6 +93,16 @@ def _extract_custom_emoji(message) -> tuple[str, str | None]:
     return text.strip(), None
 
 
+def _find_key(value: str) -> str | None:
+    value = value.strip()
+    if value in LABEL_KEYS:
+        return value
+    for key in LABEL_KEYS:
+        if label(key) == value:
+            return key
+    return None
+
+
 async def load_labels(labels) -> None:
     for key in LABEL_KEYS:
         text, emoji = await labels.get(key)
@@ -112,8 +122,9 @@ async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
     if not state:
         return False
     if state["step"] == "key":
-        key = text.strip()
-        if key not in LABEL_KEYS:
+        clean_text, emoji = _extract_custom_emoji(message)
+        key = _find_key(clean_text) or _find_key(emoji or "")
+        if key is None:
             await message.reply(LABEL_NOT_FOUND)
             return True
         state["key"] = key
