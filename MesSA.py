@@ -138,43 +138,6 @@ async def send_cached(
         return False
 
 
-async def _send_default(
-    info: dict,
-    in_path: str,
-    message: Message,
-    entry_url: str,
-    file_cache: FileIdCache,
-    cache_settings: dict,
-    fallback: str,
-    use_answer: bool = False,
-) -> bool:
-    if cache_settings.get("send_as", "document") == "video":
-        sent = await (
-            message.answer_video(FSInputFile(in_path))
-            if use_answer
-            else message.reply_video(FSInputFile(in_path))
-        )
-        if sent.video:
-            await file_cache.set(entry_url, "default", sent.video.file_id, cache_settings)
-    else:
-        ext = os.path.splitext(in_path)[1]
-        kwargs = {"disable_content_type_detection": True}
-        filename = f"{make_name(info, fallback)}{ext}"
-        if use_answer:
-            sent = await message.answer_document(
-                FSInputFile(in_path, filename=filename), **kwargs
-            )
-        else:
-            sent = await message.reply_document(
-                FSInputFile(in_path, filename=filename), **kwargs
-            )
-        if sent.document:
-            await file_cache.set(
-                entry_url, "default", sent.document.file_id, cache_settings
-            )
-    return True
-
-
 async def _settings_for(
     mode: str,
     mode_key: str,
@@ -208,8 +171,7 @@ async def process_entry(
     if not entry_url:
         return False, False, False
     chat_id, user_id, mode_key = get_mode_key(message)
-    is_private = message.chat.type == "private"
-    workdir = user_dir(chat_id, user_id, message.bot.id, is_private, temp_id)
+    workdir = user_dir(user_id, temp_id)
     base = os.path.join(workdir, "src")
     cache_settings = await _settings_for(mode, mode_key, default, animation, note)
     try:
@@ -241,7 +203,8 @@ async def process_entry(
                     if use_answer
                     else message.reply_voice(FSInputFile(out_path), reply_markup=markup)
                 )
-                await file_cache.set(entry_url, mode, sent.voice.file_id, None)
+                if sent and sent.voice:
+                    await file_cache.set(entry_url, mode, sent.voice.file_id, None)
                 return True, False, False
             return False, True, False
         if mode == "note":
@@ -260,9 +223,10 @@ async def process_entry(
                         FSInputFile(out_path), reply_markup=markup
                     )
                 )
-                await file_cache.set(
-                    entry_url, mode, sent.video_note.file_id, cache_settings
-                )
+                if sent and sent.video_note:
+                    await file_cache.set(
+                        entry_url, mode, sent.video_note.file_id, cache_settings
+                    )
                 return True, False, False
             return False, True, False
         if mode == "animation":
@@ -276,9 +240,10 @@ async def process_entry(
                     InputMediaAnimation(media=FSInputFile(out_path)),
                     reply_markup=markup,
                 )
-                await file_cache.set(
-                    entry_url, mode, sent.animation.file_id, cache_settings
-                )
+                if sent and sent.animation:
+                    await file_cache.set(
+                        entry_url, mode, sent.animation.file_id, cache_settings
+                    )
                 return True, False, True
             return False, True, False
         info, in_path = await download_merge(entry_url, base)
@@ -291,7 +256,7 @@ async def process_entry(
                 InputMediaVideo(media=FSInputFile(in_path)),
                 reply_markup=markup,
             )
-            if sent.video:
+            if sent and sent.video:
                 await file_cache.set(
                     entry_url, "default", sent.video.file_id, cache_settings
                 )
@@ -306,13 +271,13 @@ async def process_entry(
                 ),
                 reply_markup=markup,
             )
-            if sent.document:
+            if sent and sent.document:
                 await file_cache.set(
                     entry_url, "default", sent.document.file_id, cache_settings
                 )
         return True, False, True
     finally:
-        cleanup(chat_id, user_id, message.bot.id, is_private, temp_id)
+        cleanup(user_id, temp_id)
 
 
 async def process_url(
@@ -337,14 +302,12 @@ async def process_url(
         if waited:
             wait_message = await _send(message, use_answer, WAIT_TEXT)
         status = await _send(message, use_answer, PROGRESS_TEXT)
-        failed = True
-        ffmpeg_failed = 0
+        first_fail = None
         status_edited = False
         try:
             entries = await get_entries(url)
             if not entries:
                 raise RuntimeError("no results")
-            sent_count = 0
             for entry in entries:
                 sent_ok, ffmpeg_failed_entry, edited = await process_entry(
                     entry,
@@ -360,23 +323,29 @@ async def process_url(
                     use_answer,
                 )
                 if sent_ok:
-                    sent_count += 1
                     status_edited = status_edited or edited
                 elif ffmpeg_failed_entry:
-                    ffmpeg_failed += 1
-            if sent_count > 0:
-                failed = False
+                    if first_fail is None:
+                        first_fail = "ffmpeg"
         except Exception as exc:
             log.warning("link failed %s: %s", message.message_id, exc)
+            if first_fail is None:
+                first_fail = "download"
         finally:
             if status_edited:
                 pass
-            elif failed:
-                await status.edit_text(
-                    LINK_FAIL_TEXT.format(random.choice(LINK_FAIL_WORDS))
-                )
-            elif ffmpeg_failed > 0:
-                await status.edit_text(PARTIAL_FAIL_MSG)
+            elif first_fail == "download":
+                try:
+                    await status.edit_text(
+                        LINK_FAIL_TEXT.format(random.choice(LINK_FAIL_WORDS))
+                    )
+                except Exception:
+                    await safe_delete(status)
+            elif first_fail == "ffmpeg":
+                try:
+                    await status.edit_text(PARTIAL_FAIL_MSG)
+                except Exception:
+                    await safe_delete(status)
             else:
                 await safe_delete(status)
     finally:

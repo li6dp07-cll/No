@@ -9,16 +9,8 @@ BASE_DIR = "downloads"
 UPPER_TARGETS = set("ATFGUJNMLБИА")
 
 
-def _root(chat_id: int, bot_id: int, is_private: bool) -> str:
-    return str(bot_id) if is_private else str(chat_id).removeprefix("-")
-
-
-def user_dir(
-    chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int
-) -> str:
-    path = os.path.join(
-        BASE_DIR, _root(chat_id, bot_id, is_private), str(user_id), str(temp_id)
-    )
+def user_dir(user_id: int, temp_id: int) -> str:
+    path = os.path.join(BASE_DIR, str(user_id), str(temp_id))
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -30,13 +22,9 @@ def _try_rmdir(path: str) -> None:
         pass
 
 
-def cleanup(
-    chat_id: int, user_id: int, bot_id: int, is_private: bool, temp_id: int
-) -> None:
-    root = _root(chat_id, bot_id, is_private)
-    process_path = os.path.join(BASE_DIR, root, str(user_id), str(temp_id))
-    user_path = os.path.join(BASE_DIR, root, str(user_id))
-    root_path = os.path.join(BASE_DIR, root)
+def cleanup(user_id: int, temp_id: int) -> None:
+    process_path = os.path.join(BASE_DIR, str(user_id), str(temp_id))
+    user_path = os.path.join(BASE_DIR, str(user_id))
     if os.path.isdir(process_path):
         for filename in os.listdir(process_path):
             try:
@@ -45,7 +33,6 @@ def cleanup(
                 pass
     _try_rmdir(process_path)
     _try_rmdir(user_path)
-    _try_rmdir(root_path)
     _try_rmdir(BASE_DIR)
 
 

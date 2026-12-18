@@ -57,9 +57,7 @@ def _rotation_filters(settings: dict) -> list[str]:
 
 
 def _flip_filters(settings: dict) -> list[str]:
-    if settings.get("flip_left") or settings.get("flip_right"):
-        return ["hflip"]
-    return []
+    return ["hflip"] if settings.get("flip_left") else []
 
 
 def _ratio_filter(settings: dict, is_animation: bool) -> str | None:
@@ -128,13 +126,11 @@ async def to_note_trim(
             "60",
             "-vf",
             ",".join(filters),
-            "-c:v",
-            "libx264",
-            "-f",
-            "mp4",
-            out_path,
         ]
     )
+    if settings.get("mute_audio"):
+        args.append("-an")
+    args.extend(["-c:v", "libx264", "-f", "mp4", out_path])
     return await _run_ffmpeg(*args)
 
 

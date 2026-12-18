@@ -17,6 +17,7 @@ from Reply import (
     LANDSCAPE,
     LANG_BACK,
     NOTE_CROP_ALT,
+    NOTE_MUTE_ALT,
     PORTRAIT,
 )
 from bToN import _style, _toggle_button
@@ -34,6 +35,7 @@ _LABELS = {
     "crop_top": CROP_TOP,
     "crop_bottom": CROP_BOTTOM,
     "crop_alt": NOTE_CROP_ALT,
+    "crop_mute": NOTE_MUTE_ALT,
 }
 
 _DEFAULT_ROWS = {
@@ -46,7 +48,7 @@ _DEFAULT_ROWS = {
         ["dimensions"],
         ["portrait", "enable", "landscape"],
         ["double_rotate", "flip"],
-        ["crop_bottom", "crop_alt", "crop_top"],
+        ["crop_bottom", "crop_alt", "crop_mute", "crop_top"],
     ],
 }
 
@@ -114,6 +116,12 @@ def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active):
             text=NOTE_CROP_ALT,
             callback_data=f"note_alt|{owner_id}|{mode_key}",
             style=_style(settings.get("crop_alt", False)),
+        )
+    if btn_id == "crop_mute":
+        return InlineKeyboardButton(
+            text=NOTE_MUTE_ALT,
+            callback_data=f"note_mute|{owner_id}|{mode_key}",
+            style=_style(settings.get("mute_audio", False)),
         )
     return None
 
@@ -186,7 +194,7 @@ def _feature_dimensions_markup(
             ),
         ]
     ]
-    if prefix == "animation":
+    if prefix == "animation" and crop_ratio == "16:9":
         crop_pos = settings.get("crop_pos", "center")
         rows.append(
             [

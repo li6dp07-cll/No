@@ -203,6 +203,16 @@ async def _handle_crop_alt(callback, owner_id, mode_key, modes, note):
     )
 
 
+async def _handle_note_mute(callback, owner_id, mode_key, modes, note):
+    settings = await note.get(mode_key)
+    settings["mute_audio"] = not settings.get("mute_audio", False)
+    await note.set(mode_key, settings)
+    active = await modes.get(mode_key) == "note"
+    await callback.message.edit_reply_markup(
+        reply_markup=build_note_markup(settings, owner_id, mode_key, active)
+    )
+
+
 async def _handle_animation_crop(
     callback, field, owner_id, mode_key, animation
 ):
@@ -391,6 +401,8 @@ async def handle_callback(
         )
     elif action == "note_alt":
         await _handle_crop_alt(callback, owner_id, mode_key, modes, note)
+    elif action == "note_mute":
+        await _handle_note_mute(callback, owner_id, mode_key, modes, note)
     elif action == "animation_crop":
         await _handle_animation_crop(
             callback, field, owner_id, mode_key, animation

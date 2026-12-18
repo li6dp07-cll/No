@@ -138,9 +138,8 @@ async def handle_media_request(
         settings = None
     wait_text = CONVERT_WAIT_MSG.format(source_name, _TARGET_NAMES[text])
     wait_message = await message.reply(wait_text)
-    is_private = message.chat.type == "private"
     temp_id = random.randint(100000, 999999)
-    workdir = user_dir(chat_id, user_id, bot.id, is_private, temp_id)
+    workdir = user_dir(user_id, temp_id)
     base = str(reply.message_id)
     in_path = os.path.join(workdir, base)
     edited = False
@@ -240,7 +239,7 @@ async def handle_media_request(
     finally:
         if not edited:
             await safe_delete(wait_message)
-        cleanup(chat_id, user_id, bot.id, is_private, temp_id)
+        cleanup(user_id, temp_id)
     return True
 
 

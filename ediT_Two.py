@@ -137,9 +137,8 @@ async def handle_pending_edit(
             return True
         except Exception:
             await file_cache.delete_by_source(file_id, action, detail)
-    is_private = message.chat.type == "private"
     temp_id = random.randint(100000, 999999)
-    workdir = user_dir(chat_id, user_id, bot.id, is_private, temp_id)
+    workdir = user_dir(user_id, temp_id)
     base = str(media_message.message_id)
     in_path = os.path.join(workdir, base)
     try:
@@ -199,5 +198,5 @@ async def handle_pending_edit(
     finally:
         if not edited:
             await safe_delete(prompt_message)
-        cleanup(chat_id, user_id, bot.id, is_private, temp_id)
+        cleanup(user_id, temp_id)
     return True

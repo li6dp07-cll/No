@@ -8,12 +8,12 @@ def _encode_flags(settings: dict) -> str:
             "1" if settings["landscape"] else "0",
             "1" if settings["portrait"] else "0",
             "1" if settings["flip_left"] else "0",
-            "1" if settings["flip_right"] else "0",
             "1" if settings.get("double_rotate") else "0",
             settings.get("crop_ratio", "none"),
             settings.get("crop_type", "none"),
             settings.get("crop_pos", "center"),
             "1" if settings.get("crop_alt") else "0",
+            "1" if settings.get("mute_audio") else "0",
         ]
     )
 
@@ -25,12 +25,12 @@ def _decode_flags(value: str) -> dict:
         "landscape": False,
         "portrait": False,
         "flip_left": False,
-        "flip_right": False,
         "double_rotate": False,
         "crop_ratio": "none",
         "crop_type": "none",
         "crop_pos": "center",
         "crop_alt": False,
+        "mute_audio": False,
     }
     if len(parts) < 6:
         return base
@@ -40,23 +40,23 @@ def _decode_flags(value: str) -> dict:
             "landscape": parts[1] == "1",
             "portrait": parts[2] == "1",
             "flip_left": parts[3] == "1",
-            "flip_right": parts[4] == "1",
         }
     )
     if len(parts) >= 8:
-        base["double_rotate"] = parts[5] == "1"
-        base["crop_ratio"] = parts[6] if parts[6] != "none" else "none"
-        base["crop_type"] = parts[7] if parts[7] != "none" else "none"
-        if len(parts) >= 9:
-            pos = parts[8]
-            base["crop_pos"] = pos if pos in ("center", "top", "bottom") else "center"
-        if len(parts) >= 10:
-            base["crop_alt"] = parts[9] == "1"
-    elif len(parts) == 7:
+        base["double_rotate"] = parts[4] == "1"
         base["crop_ratio"] = parts[5] if parts[5] != "none" else "none"
         base["crop_type"] = parts[6] if parts[6] != "none" else "none"
+        if len(parts) >= 9:
+            pos = parts[7]
+            base["crop_pos"] = pos if pos in ("center", "top", "bottom") else "center"
+            base["crop_alt"] = parts[8] == "1"
+        if len(parts) >= 10:
+            base["mute_audio"] = parts[9] == "1"
+    elif len(parts) == 7:
+        base["crop_ratio"] = parts[4] if parts[4] != "none" else "none"
+        base["crop_type"] = parts[5] if parts[5] != "none" else "none"
     else:
-        base["crop_ratio"] = parts[5] if parts[5] != "none" else "none"
+        base["crop_ratio"] = parts[4] if parts[4] != "none" else "none"
     return base
 
 
@@ -66,12 +66,12 @@ def _default_flags() -> dict:
         "landscape": False,
         "portrait": False,
         "flip_left": False,
-        "flip_right": False,
         "double_rotate": False,
         "crop_ratio": "none",
         "crop_type": "none",
         "crop_pos": "center",
         "crop_alt": False,
+        "mute_audio": False,
     }
 
 
@@ -129,7 +129,6 @@ class FileIdCache(RedisBase):
                     "landscape",
                     "portrait",
                     "flip_left",
-                    "flip_right",
                     "double_rotate",
                 )
             ]
@@ -138,6 +137,7 @@ class FileIdCache(RedisBase):
             if mode == "note":
                 parts.append(settings.get("crop_pos", "center"))
                 parts.append("1" if settings.get("crop_alt") else "0")
+                parts.append("1" if settings.get("mute_audio") else "0")
             elif mode == "animation":
                 parts.append(settings.get("crop_pos", "center"))
             return f"{mode}:{'_'.join(parts)}"
