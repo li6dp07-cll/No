@@ -229,7 +229,7 @@ def build_default_markup(
                     label(key),
                     key,
                     f"default_toggle|{owner_id}|{mode_key}",
-                    "primary",
+                    "danger" if is_video else "primary",
                 ),
             ],
         ]
