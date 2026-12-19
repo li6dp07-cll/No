@@ -39,8 +39,8 @@ def _toggle_button(
     label_on, label_off, field, flag, owner_id, mode_key, key_on, key_off
 ) -> InlineKeyboardButton:
     return _button(
-        label_on if flag else label_off,
-        key_on if flag else key_off,
+        label_off if flag else label_on,
+        key_off if flag else key_on,
         f"toggle_state:{field}|{owner_id}|{mode_key}",
         "primary" if flag else "danger",
     )
