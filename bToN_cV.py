@@ -1,4 +1,5 @@
 import html
+import json
 import logging
 
 from aiogram.types import InlineKeyboardButton
@@ -18,6 +19,8 @@ from Reply import (
     FLIP,
     INTRUDER_ALLOW,
     INTRUDER_DENY,
+    LABEL_BACKUP_NAME,
+    LABEL_BACKUP_TEXT,
     LABEL_CHANGE_KEYWORD,
     LABEL_NOT_FOUND,
     LABEL_PROMPT_KEY,
@@ -73,6 +76,7 @@ LABEL_KEYS = {
     "intruder_allow": INTRUDER_ALLOW,
     "intruder_deny": INTRUDER_DENY,
     "merge_shortest": MERGE_SHORTEST,
+    "label_backup": LABEL_BACKUP_TEXT,
 }
 
 LABEL_STATE: dict[int, dict] = {}
@@ -236,3 +240,43 @@ async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
         LABEL_STATE.pop(user_id, None)
         return True
     return False
+
+
+def export_labels_bytes() -> bytes:
+    payload = {}
+    for key, default_val in LABEL_KEYS.items():
+        text, emoji, fallback = _LABELS.get(key, (default_val, None, None))
+        if text != default_val or emoji is not None:
+            payload[key] = {
+                "text": text,
+                "emoji": emoji or "",
+                "fallback": fallback or "",
+            }
+    return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+async def apply_labels_backup(raw: bytes, labels) -> bool:
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, TypeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    for key, default_val in LABEL_KEYS.items():
+        entry = data.get(key)
+        if isinstance(entry, dict):
+            raw_text = entry.get("text")
+            raw_emoji = entry.get("emoji")
+            raw_fallback = entry.get("fallback")
+            emoji = raw_emoji if isinstance(raw_emoji, str) and raw_emoji else None
+            fallback = (
+                raw_fallback if isinstance(raw_fallback, str) and raw_fallback else None
+            )
+            base_text = raw_text if isinstance(raw_text, str) else default_val
+            norm_text = _normalize_label_text(base_text, emoji)
+            await labels.set(key, norm_text, emoji, fallback)
+            _LABELS[key] = (norm_text, emoji, fallback)
+        elif key in data and data[key] is None:
+            await labels.set(key, default_val, None, None)
+            _LABELS[key] = (default_val, None, None)
+    return True

@@ -1,6 +1,6 @@
 import logging
 
-from aiogram.types import CallbackQuery
+from aiogram.types import BufferedInputFile, CallbackQuery
 
 from Nookie_cV import (
     _FEATURE_BUILDERS,
@@ -22,6 +22,7 @@ from Reply import (
     INTRUDER_ALLOWED,
     INTRUDER_DENIED,
     INTRUDER_DENY,
+    LABEL_BACKUP_NAME,
     LANG_MSG,
     MODE_DENIED,
     MODE_MSG,
@@ -32,6 +33,7 @@ from bToN import (
     build_lang_markup,
     build_merge_shortest_markup,
 )
+from bToN_cV import export_labels_bytes
 from cAsh import PENDING_MESSAGES
 
 log = logging.getLogger("voicebot")
@@ -213,6 +215,7 @@ async def handle_callback(
     action, field, owner_id, mode_key = parsed
     user_id = callback.from_user.id
     is_private = callback.message.chat.type == "private"
+    show_backup = bool(admin_ids) and user_id == admin_ids[0]
     if not is_private and user_id != owner_id:
         await callback.answer(MODE_DENIED, show_alert=True)
         return
@@ -240,9 +243,15 @@ async def handle_callback(
             note,
             default,
         )
+    elif action == "label_backup":
+        if is_private and show_backup:
+            doc = BufferedInputFile(export_labels_bytes(), filename=LABEL_BACKUP_NAME)
+            await callback.message.answer_document(doc)
+        await callback.answer()
+        return
     elif action == "back":
         back_markup = await mode_markup(
-            modes, lang, restrict, clean, owner_id, mode_key, is_private
+            modes, lang, restrict, clean, owner_id, mode_key, is_private, show_backup
         )
         if field == "default":
             await callback.message.edit_reply_markup(reply_markup=back_markup)
@@ -252,7 +261,7 @@ async def handle_callback(
     elif action == "toggle":
         await _toggle_mode(modes, field, mode_key)
         markup = await mode_markup(
-            modes, lang, restrict, clean, owner_id, mode_key, is_private
+            modes, lang, restrict, clean, owner_id, mode_key, is_private, show_backup
         )
         await callback.message.edit_reply_markup(reply_markup=markup)
     elif action in ("default_menu", "default_toggle", "default_set"):

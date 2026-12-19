@@ -17,6 +17,7 @@ from Reply import (
     ADMIN_COMMANDS,
     BOT_TRIGGER,
     EDIT_KEYWORDS,
+    LABEL_BACKUP_NAME,
     MERGE_APPLY,
     MERGE_KEYWORD,
     MODE_ANIMATION,
@@ -28,7 +29,7 @@ from Reply import (
     RANDOM_REPLIES,
 )
 from bToN import next_markup
-from bToN_cV import handle_label_change
+from bToN_cV import apply_labels_backup, handle_label_change
 from cAsh import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import set_edit_state
 from ediT_Two import handle_pending_edit
@@ -79,6 +80,18 @@ async def handle_message(
             await pending.mark(target_id)
             await notify_intruder(bot, message, target_id, admin_ids)
         return
+    if message.document and is_private and admin_ids and target_id == admin_ids[0]:
+        if (message.document.file_name or "") == LABEL_BACKUP_NAME:
+            tg_file = await bot.get_file(message.document.file_id)
+            buf = await bot.download_file(tg_file.file_path)
+            raw = buf.read() if hasattr(buf, "read") else bytes(buf)
+            if await apply_labels_backup(raw, labels):
+                chat_id, user_id, mode_key = get_mode_key(message)
+                markup = await mode_markup(
+                    modes, lang, restrict, clean, user_id, mode_key, True, True
+                )
+                await message.reply(MODE_MSG, reply_markup=markup)
+            return
     if not message.text:
         return
     text = message.text.strip()
@@ -147,8 +160,16 @@ async def handle_message(
         return
     if text in ADMIN_COMMANDS:
         if await handle_admin_logic(message, bot, mode_key, adt):
+            show_backup = is_private and bool(admin_ids) and user_id == admin_ids[0]
             markup = await mode_markup(
-                modes, lang, restrict, clean, user_id, mode_key, is_private
+                modes,
+                lang,
+                restrict,
+                clean,
+                user_id,
+                mode_key,
+                is_private,
+                show_backup,
             )
             sent_message = await message.reply(MODE_MSG, reply_markup=markup)
             if not is_private:
@@ -294,5 +315,5 @@ def register(
         labels,
         admin_ids,
     )
-    dispatcher.message.register(handler, F.text)
+    dispatcher.message.register(handler, F.text | F.document)
     dispatcher.callback_query.register(callback)

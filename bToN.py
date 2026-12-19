@@ -97,6 +97,7 @@ def build_mode_markup(
     is_private,
     restrict_active=False,
     clean_active=False,
+    show_backup=False,
 ) -> InlineKeyboardMarkup:
     buttons = {
         "voice": _button(
@@ -124,10 +125,24 @@ def build_mode_markup(
             _style(current_mode == "note"),
         ),
     }
-    rows = [
-        [buttons["voice"], buttons["default"], buttons["note"]],
-        [buttons["animation"]],
-    ]
+    rows = []
+    if is_private and show_backup:
+        rows.append(
+            [
+                _button(
+                    label("label_backup"),
+                    "label_backup",
+                    f"label_backup|{owner_id}|{mode_key}",
+                    "primary",
+                )
+            ]
+        )
+    rows.extend(
+        [
+            [buttons["voice"], buttons["default"], buttons["note"]],
+            [buttons["animation"]],
+        ]
+    )
     if is_private:
         rows.append(
             [

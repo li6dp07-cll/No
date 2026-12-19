@@ -170,7 +170,16 @@ def parse_callback(data: str) -> tuple[str, str | None, int, str] | None:
     return action, field, int(owner_part), mode_key
 
 
-async def mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_private):
+async def mode_markup(
+    modes,
+    lang,
+    restrict,
+    clean,
+    owner_id,
+    mode_key,
+    is_private,
+    show_backup: bool = False,
+):
     return build_mode_markup(
         await modes.get(mode_key),
         await lang.get(mode_key),
@@ -179,6 +188,7 @@ async def mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_priva
         is_private,
         (not is_private) and await restrict.is_restricted(mode_key),
         await clean.is_clean(mode_key),
+        show_backup=show_backup,
     )
 
 
