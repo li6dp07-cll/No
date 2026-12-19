@@ -255,9 +255,13 @@ async def handle_callback(
             modes, lang, restrict, clean, owner_id, mode_key, is_private
         )
         await callback.message.edit_reply_markup(reply_markup=markup)
-    elif action in ("default_menu", "default_set"):
+    elif action in ("default_menu", "default_toggle", "default_set"):
         settings = await default.get(mode_key)
-        if action == "default_set":
+        if action == "default_toggle":
+            current = settings.get("send_as", "document")
+            settings["send_as"] = "document" if current == "video" else "video"
+            await default.set(mode_key, settings)
+        elif action == "default_set":
             settings["send_as"] = "video" if field == "video" else "document"
             await default.set(mode_key, settings)
         await callback.message.edit_reply_markup(

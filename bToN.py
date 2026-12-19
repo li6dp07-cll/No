@@ -202,22 +202,38 @@ def _two_option_markup(
 def build_default_markup(
     settings, owner_id, mode_key, is_active
 ) -> InlineKeyboardMarkup:
-    send_as = settings.get("send_as", "document")
-    options = [
-        _button(
-            label("default_document"),
-            "default_document",
-            f"default_set:document|{owner_id}|{mode_key}",
-            _style(send_as == "document"),
-        ),
-        _button(
-            label("default_video"),
-            "default_video",
-            f"default_set:video|{owner_id}|{mode_key}",
-            _style(send_as == "video"),
-        ),
-    ]
-    return _two_option_markup("default", is_active, options, owner_id, mode_key)
+    is_video = settings.get("send_as", "document") == "video"
+    key = "default_video" if is_video else "default_document"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _toggle_button(
+                    label("enable"),
+                    label("disable"),
+                    "default",
+                    is_active,
+                    owner_id,
+                    mode_key,
+                    "enable",
+                    "disable",
+                )
+            ],
+            [
+                _button(
+                    label("back"),
+                    "back",
+                    f"back:default|{owner_id}|{mode_key}",
+                    "success",
+                ),
+                _button(
+                    label(key),
+                    key,
+                    f"default_toggle|{owner_id}|{mode_key}",
+                    "primary",
+                ),
+            ],
+        ]
+    )
 
 
 def build_lang_markup(
