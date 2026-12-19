@@ -9,90 +9,37 @@ from aiogram.types import (
     Message,
 )
 
+from MesSA_cV import (
+    _MODE_NAMES,
+    _TARGET_NAMES,
+    _media_and_kind,
+    _source_name,
+    _voice_allowed,
+    check_is_admin,
+    run_ffmpeg_op,
+)
 from Reply import (
     CONVERT_WAIT_MSG,
     LINK_FAIL_TEXT,
-    MEDIA_ANIMATION,
-    MEDIA_AUDIO,
-    MEDIA_AUDIO_FILE,
-    MEDIA_DOC,
-    MEDIA_NOTE,
-    MEDIA_VIDEO,
     MODE_ANIMATION,
     MODE_NOTE,
     MODE_VOICE,
     NO_AUDIO_MSG,
-    TARGET_ANIMATION,
-    TARGET_NOTE,
-    TARGET_VOICE,
 )
 from bToN import next_markup
-from MesSA import check_is_admin, run_ffmpeg_op
 from cAsh import get_mode_key, safe_delete
-from cAsh_Two import AnimationSettings, FileIdCache, NoteSettings
+from cAsh_Two import AnimationSettings, NoteSettings
+from cAsh_cV import FileIdCache
 from FFMpe import to_animation, to_note_trim, to_voice
-from TrANs import cleanup, fix_format, has_formatting_chars, process_translation, user_dir
+from TrANs import (
+    cleanup,
+    fix_format,
+    has_formatting_chars,
+    process_translation,
+    user_dir,
+)
 
 log = logging.getLogger("voicebot")
-
-_SOURCE_NAMES = {
-    "animation": MEDIA_ANIMATION,
-    "video": MEDIA_VIDEO,
-    "video_note": MEDIA_NOTE,
-    "document": MEDIA_DOC,
-    "audio": MEDIA_AUDIO_FILE,
-    "voice": MEDIA_AUDIO,
-}
-_TARGET_NAMES = {
-    MODE_NOTE: TARGET_NOTE,
-    MODE_ANIMATION: TARGET_ANIMATION,
-    MODE_VOICE: TARGET_VOICE,
-}
-_MODE_NAMES = {
-    MODE_VOICE: "voice",
-    MODE_NOTE: "note",
-    MODE_ANIMATION: "animation",
-}
-
-
-def _source_name(reply) -> str:
-    for attr, name in _SOURCE_NAMES.items():
-        if getattr(reply, attr, None):
-            return name
-    return MEDIA_AUDIO
-
-
-def _media_and_kind(reply) -> tuple[object, bool] | None:
-    is_video = bool(
-        reply.video
-        or reply.video_note
-        or reply.animation
-        or (
-            reply.document
-            and reply.document.mime_type
-            and "video" in reply.document.mime_type
-        )
-    )
-    media = (
-        reply.video
-        or reply.video_note
-        or reply.animation
-        or reply.document
-        or reply.audio
-        or reply.voice
-    )
-    if not media:
-        return None
-    return media, is_video
-
-
-def _voice_allowed(reply, media) -> bool:
-    if not media or reply.animation:
-        return False
-    if reply.document:
-        mime = reply.document.mime_type or ""
-        return "video" in mime or "audio" in mime
-    return True
 
 
 async def handle_media_request(
@@ -110,15 +57,14 @@ async def handle_media_request(
         return False
     media, is_video = extracted
     source_name = _source_name(reply)
-    if text == MODE_NOTE and not is_video:
-        return False
-    if text == MODE_ANIMATION and not is_video:
+    if text in (MODE_NOTE, MODE_ANIMATION) and not is_video:
         return False
     if text == MODE_VOICE and not _voice_allowed(reply, media):
         return False
     is_note = text == MODE_NOTE
     is_animation = text == MODE_ANIMATION
     media_file_id = media.file_id
+    action = f"direct_{text}"
     detail = "direct"
     mode_name = _MODE_NAMES[text]
     chat_id, user_id, mode_key = get_mode_key(message)
@@ -139,26 +85,19 @@ async def handle_media_request(
         if not is_animation:
             cached = await file_cache.get_by_source(
                 media_file_id,
-                f"direct_{text}",
+                action,
                 detail,
                 None if mode_name == "voice" else settings,
                 mode_name,
             )
             if cached:
+                markup = await next_markup(btn_cycle, chat_id)
                 if text == MODE_VOICE:
-                    markup = await next_markup(btn_cycle, chat_id)
-                    sent = await message.reply_voice(
-                        cached, reply_markup=markup
-                    )
-                    await safe_delete(wait_message)
-                    return True
+                    await message.reply_voice(cached, reply_markup=markup)
                 else:
-                    markup = await next_markup(btn_cycle, chat_id)
-                    sent = await message.reply_video_note(
-                        cached, reply_markup=markup
-                    )
-                    await safe_delete(wait_message)
-                    return True
+                    await message.reply_video_note(cached, reply_markup=markup)
+                await safe_delete(wait_message)
+                return True
         telegram_file = await bot.get_file(media.file_id)
         await bot.download_file(telegram_file.file_path, in_path)
         if is_animation:
@@ -174,7 +113,7 @@ async def handle_media_request(
                 edited = True
                 await file_cache.set_by_source(
                     media_file_id,
-                    f"direct_{text}",
+                    action,
                     detail,
                     sent.animation.file_id,
                     settings,
@@ -194,7 +133,7 @@ async def handle_media_request(
                 )
                 await file_cache.set_by_source(
                     media_file_id,
-                    f"direct_{text}",
+                    action,
                     detail,
                     sent.video_note.file_id,
                     settings,
@@ -214,7 +153,7 @@ async def handle_media_request(
                 )
                 await file_cache.set_by_source(
                     media_file_id,
-                    f"direct_{text}",
+                    action,
                     detail,
                     sent.voice.file_id,
                     None,

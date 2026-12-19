@@ -1,6 +1,6 @@
 import json
 
-from cAsh import CACHE_PREFIX, FILE_ID_TTL, RedisBase, _build, _hash_key
+from cAsh import CACHE_PREFIX, StorageBase, _build
 
 
 def _default_flags() -> dict:
@@ -65,7 +65,7 @@ def _decode_flags(value: str) -> dict:
     return base
 
 
-class FlagSettings(RedisBase):
+class FlagSettings(StorageBase):
     prefix = ""
 
     async def get(self, mode_key: str) -> dict:
@@ -73,7 +73,9 @@ class FlagSettings(RedisBase):
         return _decode_flags(value) if value else _default_flags()
 
     async def set(self, mode_key: str, settings: dict) -> None:
-        await self._set(CACHE_PREFIX + f"{self.prefix}:{mode_key}", _encode_flags(settings))
+        await self._set(
+            CACHE_PREFIX + f"{self.prefix}:{mode_key}", _encode_flags(settings)
+        )
 
 
 class AnimationSettings(FlagSettings):
@@ -84,7 +86,7 @@ class NoteSettings(FlagSettings):
     prefix = "note"
 
 
-class DefaultSettings(RedisBase):
+class DefaultSettings(StorageBase):
     async def get(self, mode_key: str) -> dict:
         value = await self._get(CACHE_PREFIX + f"default:{mode_key}")
         if not value:
@@ -124,125 +126,64 @@ class DefaultSettings(RedisBase):
         await self._set(CACHE_PREFIX + f"default:{mode_key}", value)
 
 
-class FileIdCache(RedisBase):
-    @staticmethod
-    def _signature(mode: str, settings: dict | None) -> str:
-        if mode in ("animation", "note") and settings:
-            return (
-                f"{mode}:"
-                + json.dumps(
-                    settings,
-                    sort_keys=True,
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                )
-            )
-        if mode == "default" and settings:
-            return (
-                "default:"
-                + json.dumps(
-                    settings,
-                    sort_keys=True,
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                )
-            )
-        return mode
+class MergeStorage(StorageBase):
+    async def has(self, user_id: int) -> bool:
+        return await self._get(CACHE_PREFIX + f"merge:{user_id}") is not None
 
-    @staticmethod
-    def key(url: str, mode: str, settings: dict | None = None) -> str:
-        return (
-            CACHE_PREFIX
-            + "file_id:"
-            + _hash_key(f"{url}|{FileIdCache._signature(mode, settings)}")
-        )
+    async def attempts(self, user_id: int) -> int:
+        value = await self._get(CACHE_PREFIX + f"merge_attempts:{user_id}")
+        return int(value) if value else 0
 
-    async def get(self, url: str, mode: str, settings: dict | None = None) -> str | None:
-        return await self._get(self.key(url, mode, settings))
+    async def bump_attempts(self, user_id: int) -> int:
+        count = await self.attempts(user_id) + 1
+        await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", str(count))
+        return count
 
     async def set(
-        self, url: str, mode: str, file_id: str, settings: dict | None = None
-    ) -> None:
-        await self._set(self.key(url, mode, settings), file_id, ttl=FILE_ID_TTL)
-
-    async def delete(self, url: str, mode: str, settings: dict | None = None) -> None:
-        await self._del(self.key(url, mode, settings))
-
-    @staticmethod
-    def source_key(source_file_id: str, action: str, detail: str, signature: str) -> str:
-        return CACHE_PREFIX + "src_id:" + _hash_key(
-            f"{source_file_id}|{action}|{detail}|{signature}"
-        )
-
-    async def get_by_source(
         self,
-        source_file_id: str,
-        action: str,
-        detail: str,
-        settings: dict | None = None,
-        mode: str = "",
-    ) -> str | None:
-        sig = self._signature(mode, settings) if mode else "plain"
-        return await self._get(self.source_key(source_file_id, action, detail, sig))
-
-    async def set_by_source(
-        self,
-        source_file_id: str,
-        action: str,
-        detail: str,
+        user_id: int,
         file_id: str,
-        settings: dict | None = None,
-        mode: str = "",
+        message_id: int,
+        audio_type: str = "voice",
+        shortest: bool = False,
     ) -> None:
-        sig = self._signature(mode, settings) if mode else "plain"
         await self._set(
-            self.source_key(source_file_id, action, detail, sig),
-            file_id,
-            ttl=FILE_ID_TTL,
+            CACHE_PREFIX + f"merge:{user_id}",
+            f"{message_id}:{file_id}:{audio_type}:{'1' if shortest else '0'}",
         )
+        await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", "0")
 
-    async def delete_by_source(
-        self,
-        source_file_id: str,
-        action: str,
-        detail: str,
-        settings: dict | None = None,
-        mode: str = "",
-    ) -> None:
-        sig = self._signature(mode, settings) if mode else "plain"
-        await self._del(self.source_key(source_file_id, action, detail, sig))
+    async def get(self, user_id: int) -> tuple[int, str, str, bool] | None:
+        value = await self._get(CACHE_PREFIX + f"merge:{user_id}")
+        if not value:
+            return None
+        parts = value.split(":", 3)
+        if len(parts) < 2:
+            return None
+        try:
+            message_id = int(parts[0])
+        except ValueError:
+            return None
+        file_id = parts[1]
+        audio_type = parts[2] if len(parts) > 2 else "voice"
+        shortest = parts[3] == "1" if len(parts) > 3 else False
+        return message_id, file_id, audio_type, shortest
 
+    async def toggle_shortest(self, user_id: int) -> bool | None:
+        stored = await self.get(user_id)
+        if not stored:
+            return None
+        message_id, file_id, audio_type, shortest = stored
+        new_shortest = not shortest
+        await self._set(
+            CACHE_PREFIX + f"merge:{user_id}",
+            f"{message_id}:{file_id}:{audio_type}:{'1' if new_shortest else '0'}",
+        )
+        return new_shortest
 
-class AllowedStorage(RedisBase):
-    async def is_allowed(self, target_id: int) -> bool:
-        return await self._get(CACHE_PREFIX + f"allow:{target_id}") == "1"
-
-    async def allow(self, target_id: int) -> None:
-        await self._set(CACHE_PREFIX + f"allow:{target_id}", "1")
-
-
-class PendingStorage(RedisBase):
-    async def recently_notified(self, target_id: int) -> bool:
-        return await self._get(CACHE_PREFIX + f"pending:{target_id}") is not None
-
-    async def mark(self, target_id: int) -> None:
-        await self._set(CACHE_PREFIX + f"pending:{target_id}", "1", ttl=6 * 60 * 60)
-
-
-class RestrictStorage(RedisBase):
-    async def is_restricted(self, mode_key: str) -> bool:
-        return await self._get(CACHE_PREFIX + f"restrict:{mode_key}") == "1"
-
-    async def set_restricted(self, mode_key: str, active: bool) -> None:
-        await self._set(CACHE_PREFIX + f"restrict:{mode_key}", "1" if active else "0")
-
-
-class CleanStorage(RedisBase):
-    async def is_clean(self, mode_key: str) -> bool:
-        return await self._get(CACHE_PREFIX + f"clean:{mode_key}") == "1"
-
-    async def set_clean(self, mode_key: str, active: bool) -> None:
-        await self._set(CACHE_PREFIX + f"clean:{mode_key}", "1" if active else "0")
+    async def clear(self, user_id: int) -> None:
+        await self._del(CACHE_PREFIX + f"merge:{user_id}")
+        await self._del(CACHE_PREFIX + f"merge_attempts:{user_id}")
 
 
 def build_animation(url: str | None) -> AnimationSettings:
@@ -257,21 +198,5 @@ def build_default(url: str | None) -> DefaultSettings:
     return _build(DefaultSettings, url)
 
 
-def build_file_cache(url: str | None) -> FileIdCache:
-    return _build(FileIdCache, url)
-
-
-def build_allowed(url: str | None) -> AllowedStorage:
-    return _build(AllowedStorage, url)
-
-
-def build_pending(url: str | None) -> PendingStorage:
-    return _build(PendingStorage, url)
-
-
-def build_restrict(url: str | None) -> RestrictStorage:
-    return _build(RestrictStorage, url)
-
-
-def build_clean(url: str | None) -> CleanStorage:
-    return _build(CleanStorage, url)
+def build_merge(url: str | None) -> MergeStorage:
+    return _build(MergeStorage, url)

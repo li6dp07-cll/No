@@ -4,10 +4,9 @@ import os
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import BUTTON_NAMES
-from bToN_cV import emoji_id, label
+from bToN_cV import BUTTON_STYLES, _button, _style, _toggle_button, label
 
 log = logging.getLogger("voicebot")
-BUTTON_STYLES = ("primary", "success", "danger")
 
 
 def parse_ids(raw: str) -> list[int]:
@@ -20,30 +19,6 @@ def _unique_ids(ids: list[int]) -> list[int]:
 
 def _env_ids() -> list[int]:
     return _unique_ids(parse_ids(os.environ.get("boT_NoTice", "")))
-
-
-def _style(flag: bool) -> str:
-    return "primary" if flag else "danger"
-
-
-def _button(text, key, callback_data, style=None):
-    return InlineKeyboardButton(
-        text=text,
-        icon_custom_emoji_id=emoji_id(key),
-        callback_data=callback_data,
-        style=style,
-    )
-
-
-def _toggle_button(
-    label_on, label_off, field, flag, owner_id, mode_key, key_on, key_off
-) -> InlineKeyboardButton:
-    return _button(
-        label_off if flag else label_on,
-        key_off if flag else key_on,
-        f"toggle_state:{field}|{owner_id}|{mode_key}",
-        "primary" if flag else "danger",
-    )
 
 
 def build_buttons(ids: list[int]) -> list[tuple[int, str, str]]:
@@ -171,17 +146,20 @@ def build_mode_markup(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def build_default_markup(
-    settings, owner_id, mode_key, is_active
+def _two_option_markup(
+    kind: str,
+    is_active: bool,
+    options: list[InlineKeyboardButton],
+    owner_id,
+    mode_key,
 ) -> InlineKeyboardMarkup:
-    send_as = settings.get("send_as", "document")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 _toggle_button(
                     label("enable"),
                     label("disable"),
-                    "default",
+                    kind,
                     is_active,
                     owner_id,
                     mode_key,
@@ -189,73 +167,58 @@ def build_default_markup(
                     "disable",
                 )
             ],
-            [
-                _button(
-                    label("default_document"),
-                    "default_document",
-                    f"default_set:document|{owner_id}|{mode_key}",
-                    _style(send_as == "document"),
-                ),
-                _button(
-                    label("default_video"),
-                    "default_video",
-                    f"default_set:video|{owner_id}|{mode_key}",
-                    _style(send_as == "video"),
-                ),
-            ],
+            options,
             [
                 _button(
                     label("back"),
                     "back",
-                    f"back:default|{owner_id}|{mode_key}",
+                    f"back:{kind}|{owner_id}|{mode_key}",
                     "success",
                 )
             ],
         ]
     )
+
+
+def build_default_markup(
+    settings, owner_id, mode_key, is_active
+) -> InlineKeyboardMarkup:
+    send_as = settings.get("send_as", "document")
+    options = [
+        _button(
+            label("default_document"),
+            "default_document",
+            f"default_set:document|{owner_id}|{mode_key}",
+            _style(send_as == "document"),
+        ),
+        _button(
+            label("default_video"),
+            "default_video",
+            f"default_set:video|{owner_id}|{mode_key}",
+            _style(send_as == "video"),
+        ),
+    ]
+    return _two_option_markup("default", is_active, options, owner_id, mode_key)
 
 
 def build_lang_markup(
     lang_active, current_code, owner_id, mode_key
 ) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                _toggle_button(
-                    label("enable"),
-                    label("disable"),
-                    "lang",
-                    lang_active,
-                    owner_id,
-                    mode_key,
-                    "enable",
-                    "disable",
-                )
-            ],
-            [
-                _button(
-                    label("lang_eng"),
-                    "lang_eng",
-                    f"setlang:en|{owner_id}|{mode_key}",
-                    _style(current_code == "en"),
-                ),
-                _button(
-                    label("lang_rus"),
-                    "lang_rus",
-                    f"setlang:ru|{owner_id}|{mode_key}",
-                    _style(current_code == "ru"),
-                ),
-            ],
-            [
-                _button(
-                    label("back"),
-                    "back",
-                    f"back:lang|{owner_id}|{mode_key}",
-                    "success",
-                )
-            ],
-        ]
-    )
+    options = [
+        _button(
+            label("lang_eng"),
+            "lang_eng",
+            f"setlang:en|{owner_id}|{mode_key}",
+            _style(current_code == "en"),
+        ),
+        _button(
+            label("lang_rus"),
+            "lang_rus",
+            f"setlang:ru|{owner_id}|{mode_key}",
+            _style(current_code == "ru"),
+        ),
+    ]
+    return _two_option_markup("lang", lang_active, options, owner_id, mode_key)
 
 
 def build_merge_shortest_markup(

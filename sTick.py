@@ -16,9 +16,10 @@ from Reply import (
 )
 from bToN import build_merge_shortest_markup, next_markup
 from cAsh import get_mode_key, safe_delete
-from cAsh_Two import FileIdCache, NoteSettings
+from cAsh_Two import NoteSettings
+from cAsh_cV import FileIdCache
 from FFMpe import merge_audio_to_note
-from MesSA import run_ffmpeg_op
+from MesSA_cV import run_ffmpeg_op
 from TrANs import cleanup, user_dir
 
 log = logging.getLogger("voicebot")

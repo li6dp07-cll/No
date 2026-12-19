@@ -1,6 +1,8 @@
 import html
 import logging
 
+from aiogram.types import InlineKeyboardButton
+
 from Reply import (
     CLEAN_TOGGLE,
     CROP_BOTTOM,
@@ -21,11 +23,11 @@ from Reply import (
     LABEL_PROMPT_KEY,
     LABEL_PROMPT_VALUE,
     LABEL_SAVED,
-    MERGE_SHORTEST,
     LANDSCAPE,
     LANG_BACK,
     LANG_ENG,
     LANG_RUS,
+    MERGE_SHORTEST,
     MODE_ANIMATION,
     MODE_DEFAULT,
     MODE_LANG,
@@ -39,7 +41,8 @@ from Reply import (
 
 log = logging.getLogger("voicebot")
 
-EMPTY_EMOJI_TEXT = "\ufe0f"
+BUTTON_STYLES = ("primary", "success", "danger")
+EMPTY_EMOJI_TEXT = "️"
 
 LABEL_KEYS = {
     "mode_voice": MODE_VOICE,
@@ -76,6 +79,30 @@ LABEL_STATE: dict[int, dict] = {}
 _LABELS: dict[str, tuple[str, str | None, str | None]] = {
     key: (value, None, None) for key, value in LABEL_KEYS.items()
 }
+
+
+def _style(flag: bool) -> str:
+    return "primary" if flag else "danger"
+
+
+def _button(text, key, callback_data, style=None) -> InlineKeyboardButton:
+    return InlineKeyboardButton(
+        text=text,
+        icon_custom_emoji_id=emoji_id(key),
+        callback_data=callback_data,
+        style=style,
+    )
+
+
+def _toggle_button(
+    label_on, label_off, field, flag, owner_id, mode_key, key_on, key_off
+) -> InlineKeyboardButton:
+    return _button(
+        label_off if flag else label_on,
+        key_off if flag else key_on,
+        f"toggle_state:{field}|{owner_id}|{mode_key}",
+        "primary" if flag else "danger",
+    )
 
 
 def _normalize_label_text(text: str, emoji: str | None) -> str:

@@ -20,36 +20,41 @@ async def _trim(in_path: str, out_path: str, start: str, end: str | None = None)
     return await _run_ffmpeg(*args)
 
 
-async def _trim_reencode(
-    in_path: str, out_path: str, start: str, end: str | None = None
+async def _trim_with_opts(
+    in_path: str,
+    out_path: str,
+    start: str,
+    end: str | None,
+    *extra_args: str,
 ) -> bool:
     args = ["-y", "-i", in_path, "-ss", start]
     if end:
         args.extend(["-to", end])
-    args.extend(["-c:v", "libx264", "-f", "mp4", out_path])
+    args.extend([*extra_args, out_path])
     return await _run_ffmpeg(*args)
+
+
+async def _trim_reencode(
+    in_path: str, out_path: str, start: str, end: str | None = None
+) -> bool:
+    return await _trim_with_opts(
+        in_path, out_path, start, end, "-c:v", "libx264"
+    )
 
 
 async def _trim_voice_reencode(
     in_path: str, out_path: str, start: str, end: str | None = None
 ) -> bool:
-    args = ["-y", "-i", in_path, "-ss", start]
-    if end:
-        args.extend(["-to", end])
-    args.extend(["-c:a", "libopus", "-f", "ogg", out_path])
-    return await _run_ffmpeg(*args)
+    return await _trim_with_opts(
+        in_path, out_path, start, end, "-c:a", "libopus", "-f", "ogg"
+    )
 
 
 def _rotation_filters(settings: dict) -> list[str]:
     double_rot = settings.get("double_rotate")
-    if settings.get("landscape"):
-        return [
-            "transpose=1,transpose=1,transpose=1" if double_rot else "transpose=1"
-        ]
-    if settings.get("portrait"):
-        return [
-            "transpose=2,transpose=2,transpose=2" if double_rot else "transpose=2"
-        ]
+    for flag, code in (("landscape", "transpose=1"), ("portrait", "transpose=2")):
+        if settings.get(flag):
+            return [",".join([code] * (3 if double_rot else 1))]
     if double_rot:
         count = 4 if settings.get("flip_left") else 3
         return [",".join(["transpose=2"] * count)]
@@ -68,8 +73,8 @@ def _ratio_filter(settings: dict, is_animation: bool) -> str | None:
         ratio_w, ratio_h = map(int, crop_ratio.split(":"))
     except Exception:
         return None
-    out_w = f"trunc(min(iw\,ih*{ratio_w}/{ratio_h})/2)*2"
-    out_h = f"trunc(min(ih\,iw*{ratio_h}/{ratio_w})/2)*2"
+    out_w = f"min(iw\,ih*{ratio_w}/{ratio_h})"
+    out_h = f"min(ih\,iw*{ratio_h}/{ratio_w})"
     if ratio_w < ratio_h or not is_animation:
         return f"crop='{out_w}':'{out_h}'"
     pos = settings.get("crop_pos", "center")
@@ -144,7 +149,6 @@ async def to_animation(
 ) -> bool:
     settings = settings or {}
     filters = _optional_filters(settings, is_animation=True)
-    filters.append("scale=trunc(iw/2)*2:trunc(ih/2)*2")
     args = [
         "-y",
         "-i",
@@ -152,12 +156,14 @@ async def to_animation(
         "-an",
         "-c:v",
         "libx264",
-        "-vf",
-        ",".join(filters),
+    ]
+    if filters:
+        args.extend(["-vf", ",".join(filters)])
+    args.extend([
         "-f",
         "mp4",
         out_path,
-    ]
+    ])
     return await _run_ffmpeg(*args)
 
 

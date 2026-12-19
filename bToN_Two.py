@@ -2,8 +2,7 @@ import logging
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from bToN import _button, _style, _toggle_button
-from bToN_cV import emoji_id, label
+from bToN_cV import _button, _style, _toggle_button, emoji_id, label
 
 log = logging.getLogger("voicebot")
 
@@ -166,17 +165,15 @@ def _feature_dimensions_markup(
     rows = [
         [
             _button(
-                label("dim_9_16"),
-                "dim_9_16",
-                f"{prefix}_dim_ratio:9_16|{owner_id}|{mode_key}",
-                _style(crop_ratio == "9:16"),
-            ),
-            _button(
-                label("dim_16_9"),
-                "dim_16_9",
-                f"{prefix}_dim_ratio:16_9|{owner_id}|{mode_key}",
-                _style(crop_ratio == "16:9"),
-            ),
+                label(key),
+                key,
+                f"{prefix}_dim_ratio:{raw}|{owner_id}|{mode_key}",
+                _style(crop_ratio == ratio),
+            )
+            for key, raw, ratio in (
+                ("dim_9_16", "9_16", "9:16"),
+                ("dim_16_9", "16_9", "16:9"),
+            )
         ]
     ]
     if prefix == "animation" and crop_ratio == "16:9":
@@ -184,17 +181,12 @@ def _feature_dimensions_markup(
         rows.append(
             [
                 _button(
-                    label("crop_top"),
-                    "crop_top",
-                    f"animation_crop:top|{owner_id}|{mode_key}",
-                    _style(crop_pos == "top"),
-                ),
-                _button(
-                    label("crop_bottom"),
-                    "crop_bottom",
-                    f"animation_crop:bottom|{owner_id}|{mode_key}",
-                    _style(crop_pos == "bottom"),
-                ),
+                    label(f"crop_{pos}"),
+                    f"crop_{pos}",
+                    f"animation_crop:{pos}|{owner_id}|{mode_key}",
+                    _style(crop_pos == pos),
+                )
+                for pos in ("top", "bottom")
             ]
         )
     rows.append(

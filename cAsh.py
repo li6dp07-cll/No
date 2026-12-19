@@ -90,7 +90,7 @@ class FFmpegQueue:
             lock.release()
 
 
-class RedisBase:
+class StorageBase:
     def __init__(self, client: aioredis.Redis | None) -> None:
         self._client = client
         self._memory: dict[str, tuple[str, float | None]] = {}
@@ -125,7 +125,19 @@ class RedisBase:
             self._memory.pop(key, None)
 
 
-class ModeStorage(RedisBase):
+class FlagStorage(StorageBase):
+    prefix = ""
+
+    async def _get_flag(self, mode_key: str) -> bool:
+        return await self._get(CACHE_PREFIX + f"{self.prefix}:{mode_key}") == "1"
+
+    async def _set_flag(self, mode_key: str, active: bool) -> None:
+        await self._set(
+            CACHE_PREFIX + f"{self.prefix}:{mode_key}", "1" if active else "0"
+        )
+
+
+class ModeStorage(StorageBase):
     async def get(self, mode_key: str) -> str:
         return await self._get(CACHE_PREFIX + f"mode:{mode_key}") or "voice"
 
@@ -139,15 +151,17 @@ class ModeStorage(RedisBase):
         await self._set(CACHE_PREFIX + f"prev_mode:{mode_key}", mode)
 
 
-class LangStorage(RedisBase):
+class LangStorage(FlagStorage):
+    prefix = "lang"
+
     async def get(self, mode_key: str) -> bool:
-        return await self._get(CACHE_PREFIX + f"lang:{mode_key}") == "1"
+        return await self._get_flag(mode_key)
 
     async def set(self, mode_key: str, active: bool) -> None:
-        await self._set(CACHE_PREFIX + f"lang:{mode_key}", "1" if active else "0")
+        await self._set_flag(mode_key, active)
 
 
-class LangCodeStorage(RedisBase):
+class LangCodeStorage(StorageBase):
     async def get(self, mode_key: str) -> str:
         return await self._get(CACHE_PREFIX + f"lang_code:{mode_key}") or "en"
 
@@ -155,7 +169,7 @@ class LangCodeStorage(RedisBase):
         await self._set(CACHE_PREFIX + f"lang_code:{mode_key}", code)
 
 
-class ReplyCounter(RedisBase):
+class ReplyCounter(StorageBase):
     async def next_index(self, user_id: int, size: int) -> int:
         key = CACHE_PREFIX + f"reply:{user_id}"
         value = await self._get(key)
@@ -164,16 +178,7 @@ class ReplyCounter(RedisBase):
         return index
 
 
-class AdtStorage(RedisBase):
-    async def get_messages(self, mode_key: str) -> list[int]:
-        value = await self._get(CACHE_PREFIX + f"adt:{mode_key}")
-        return [int(item) for item in value.split(",") if item] if value else []
-
-    async def save_messages(self, mode_key: str, message_ids: list[int]) -> None:
-        await self._set(CACHE_PREFIX + f"adt:{mode_key}", ",".join(map(str, message_ids)))
-
-
-class ButtonCycleStorage(RedisBase):
+class ButtonCycleStorage(StorageBase):
     async def get_index(self, chat_id: int) -> int:
         value = await self._get(CACHE_PREFIX + f"btn_cycle:{chat_id}")
         return int(value) if value else 0
@@ -186,67 +191,7 @@ class ButtonCycleStorage(RedisBase):
         return index
 
 
-class MergeStorage(RedisBase):
-    async def has(self, user_id: int) -> bool:
-        return await self._get(CACHE_PREFIX + f"merge:{user_id}") is not None
-
-    async def attempts(self, user_id: int) -> int:
-        value = await self._get(CACHE_PREFIX + f"merge_attempts:{user_id}")
-        return int(value) if value else 0
-
-    async def bump_attempts(self, user_id: int) -> int:
-        count = await self.attempts(user_id) + 1
-        await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", str(count))
-        return count
-
-    async def set(
-        self,
-        user_id: int,
-        file_id: str,
-        message_id: int,
-        audio_type: str = "voice",
-        shortest: bool = False,
-    ) -> None:
-        await self._set(
-            CACHE_PREFIX + f"merge:{user_id}",
-            f"{message_id}:{file_id}:{audio_type}:{'1' if shortest else '0'}",
-        )
-        await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", "0")
-
-    async def get(self, user_id: int) -> tuple[int, str, str, bool] | None:
-        value = await self._get(CACHE_PREFIX + f"merge:{user_id}")
-        if not value:
-            return None
-        parts = value.split(":", 3)
-        if len(parts) < 2:
-            return None
-        try:
-            message_id = int(parts[0])
-        except ValueError:
-            return None
-        file_id = parts[1]
-        audio_type = parts[2] if len(parts) > 2 else "voice"
-        shortest = parts[3] == "1" if len(parts) > 3 else False
-        return message_id, file_id, audio_type, shortest
-
-    async def toggle_shortest(self, user_id: int) -> bool | None:
-        stored = await self.get(user_id)
-        if not stored:
-            return None
-        message_id, file_id, audio_type, shortest = stored
-        new_shortest = not shortest
-        await self._set(
-            CACHE_PREFIX + f"merge:{user_id}",
-            f"{message_id}:{file_id}:{audio_type}:{'1' if new_shortest else '0'}",
-        )
-        return new_shortest
-
-    async def clear(self, user_id: int) -> None:
-        await self._del(CACHE_PREFIX + f"merge:{user_id}")
-        await self._del(CACHE_PREFIX + f"merge_attempts:{user_id}")
-
-
-class LabelStorage(RedisBase):
+class LabelStorage(StorageBase):
     async def get(self, key: str) -> tuple[str | None, str | None, str | None]:
         value = await self._get(CACHE_PREFIX + f"label:{key}")
         if not value:
@@ -318,10 +263,6 @@ def build_modes(url: str | None) -> ModeStorage:
     return _build(ModeStorage, url)
 
 
-def build_adt(url: str | None) -> AdtStorage:
-    return _build(AdtStorage, url)
-
-
 def build_lang(url: str | None) -> LangStorage:
     return _build(LangStorage, url)
 
@@ -332,10 +273,6 @@ def build_lang_code(url: str | None) -> LangCodeStorage:
 
 def build_btn_cycle(url: str | None) -> ButtonCycleStorage:
     return _build(ButtonCycleStorage, url)
-
-
-def build_merge(url: str | None) -> MergeStorage:
-    return _build(MergeStorage, url)
 
 
 def build_labels(url: str | None) -> LabelStorage:

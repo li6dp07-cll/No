@@ -1,9 +1,7 @@
-import asyncio
 import logging
 import os
 import random
 
-from aiogram import Bot
 from aiogram.types import (
     FSInputFile,
     InputMediaAnimation,
@@ -12,6 +10,12 @@ from aiogram.types import (
     Message,
 )
 
+from MesSA_cV import (
+    _send,
+    _settings_for,
+    run_ffmpeg_op,
+    send_cached,
+)
 from Reply import (
     LINK_FAIL_TEXT,
     LINK_FAIL_WORDS,
@@ -20,130 +24,12 @@ from Reply import (
     WAIT_TEXT,
 )
 from bToN import next_markup
-from cAsh import ffmpeg_queue, get_mode_key, queue, safe_delete
-from cAsh_Two import AnimationSettings, DefaultSettings, FileIdCache, NoteSettings
+from cAsh import get_mode_key, queue, safe_delete
 from FFMpe import to_animation, to_note_trim, to_voice
 from TrANs import cleanup, make_name, user_dir
 from yTdLp import download, download_audio, download_merge, get_entries
 
 log = logging.getLogger("voicebot")
-
-
-async def check_is_admin(bot: Bot, chat_id: int, user_id: int) -> bool:
-    try:
-        member = await bot.get_chat_member(chat_id, user_id)
-        return member.status in ("administrator", "creator")
-    except Exception:
-        return False
-
-
-def ffmpeg_key(message):
-    if message.chat.type == "private":
-        return ("private", message.from_user.id if message.from_user else 0)
-    return ("group", message.chat.id)
-
-
-async def run_ffmpeg_op(message, func, *args, **kwargs):
-    key = ffmpeg_key(message)
-    await ffmpeg_queue.acquire(key)
-    try:
-        return await func(*args, **kwargs)
-    finally:
-        ffmpeg_queue.release(key)
-
-
-async def _send(message, use_answer, text=None, **kwargs):
-    if use_answer:
-        return await message.answer(text, **kwargs)
-    return await message.reply(text, **kwargs)
-
-
-async def send_cached(
-    file_id: str,
-    message: Message,
-    mode: str,
-    cache_settings: dict | None = None,
-    use_answer: bool = False,
-    status=None,
-    btn_cycle=None,
-    chat_id: int = 0,
-) -> bool:
-    try:
-        if mode == "voice":
-            markup = await next_markup(btn_cycle, chat_id) if btn_cycle else None
-            await (
-                message.answer_voice(file_id, reply_markup=markup)
-                if use_answer
-                else message.reply_voice(file_id, reply_markup=markup)
-            )
-        elif mode == "note":
-            markup = await next_markup(btn_cycle, chat_id) if btn_cycle else None
-            await (
-                message.answer_video_note(file_id, reply_markup=markup)
-                if use_answer
-                else message.reply_video_note(file_id, reply_markup=markup)
-            )
-        elif mode == "animation":
-            if status is not None:
-                markup = (
-                    await next_markup(btn_cycle, chat_id) if btn_cycle else None
-                )
-                await status.edit_media(
-                    InputMediaAnimation(media=file_id), reply_markup=markup
-                )
-            else:
-                await (
-                    message.answer_animation(file_id)
-                    if use_answer
-                    else message.reply_animation(file_id)
-                )
-        else:
-            send_as = (cache_settings or {}).get("send_as", "document")
-            if status is not None:
-                markup = (
-                    await next_markup(btn_cycle, chat_id) if btn_cycle else None
-                )
-                if send_as == "video":
-                    await status.edit_media(
-                        InputMediaVideo(media=file_id), reply_markup=markup
-                    )
-                else:
-                    await status.edit_media(
-                        InputMediaDocument(media=file_id), reply_markup=markup
-                    )
-            else:
-                try:
-                    await (
-                        message.answer_video(file_id)
-                        if use_answer
-                        else message.reply_video(file_id)
-                    )
-                except Exception:
-                    await (
-                        message.answer_document(file_id)
-                        if use_answer
-                        else message.reply_document(file_id)
-                    )
-        return True
-    except Exception as exc:
-        log.warning("cached file_id failed: %s", exc)
-        return False
-
-
-async def _settings_for(
-    mode: str,
-    mode_key: str,
-    default: DefaultSettings,
-    animation: AnimationSettings,
-    note: NoteSettings,
-) -> dict | None:
-    if mode == "default":
-        return await default.get(mode_key)
-    if mode == "animation":
-        return await animation.get(mode_key)
-    if mode == "note":
-        return await note.get(mode_key)
-    return None
 
 
 async def process_entry(
