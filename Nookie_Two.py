@@ -180,12 +180,27 @@ async def _handle_feature_menu(
     )
 
 
+async def _toggle_crop_pos(store, mode_key: str, field: str) -> dict:
+    settings = await store.get(mode_key)
+    current = settings.get("crop_pos", "center")
+    settings["crop_pos"] = "center" if current == field else field
+    await store.set(mode_key, settings)
+    return settings
+
+
 async def _handle_crop_pos(
     callback, field, owner_id, mode_key, modes, note
 ):
+    settings = await _toggle_crop_pos(note, mode_key, field)
+    active = await modes.get(mode_key) == "note"
+    await callback.message.edit_reply_markup(
+        reply_markup=build_note_markup(settings, owner_id, mode_key, active)
+    )
+
+
+async def _toggle_note_flag(callback, owner_id, mode_key, modes, note, key: str):
     settings = await note.get(mode_key)
-    current = settings.get("crop_pos", "center")
-    settings["crop_pos"] = "center" if current == field else field
+    settings[key] = not settings.get(key, False)
     await note.set(mode_key, settings)
     active = await modes.get(mode_key) == "note"
     await callback.message.edit_reply_markup(
@@ -194,32 +209,17 @@ async def _handle_crop_pos(
 
 
 async def _handle_crop_alt(callback, owner_id, mode_key, modes, note):
-    settings = await note.get(mode_key)
-    settings["crop_alt"] = not settings.get("crop_alt", False)
-    await note.set(mode_key, settings)
-    active = await modes.get(mode_key) == "note"
-    await callback.message.edit_reply_markup(
-        reply_markup=build_note_markup(settings, owner_id, mode_key, active)
-    )
+    await _toggle_note_flag(callback, owner_id, mode_key, modes, note, "crop_alt")
 
 
 async def _handle_note_mute(callback, owner_id, mode_key, modes, note):
-    settings = await note.get(mode_key)
-    settings["mute_audio"] = not settings.get("mute_audio", False)
-    await note.set(mode_key, settings)
-    active = await modes.get(mode_key) == "note"
-    await callback.message.edit_reply_markup(
-        reply_markup=build_note_markup(settings, owner_id, mode_key, active)
-    )
+    await _toggle_note_flag(callback, owner_id, mode_key, modes, note, "mute_audio")
 
 
 async def _handle_animation_crop(
     callback, field, owner_id, mode_key, animation
 ):
-    settings = await animation.get(mode_key)
-    current = settings.get("crop_pos", "center")
-    settings["crop_pos"] = "center" if current == field else field
-    await animation.set(mode_key, settings)
+    settings = await _toggle_crop_pos(animation, mode_key, field)
     await callback.message.edit_reply_markup(
         reply_markup=build_animation_dimensions_markup(settings, owner_id, mode_key)
     )

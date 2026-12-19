@@ -1,26 +1,10 @@
+import json
+
 from cAsh import CACHE_PREFIX, FILE_ID_TTL, RedisBase, _build, _hash_key
 
 
-def _encode_flags(settings: dict) -> str:
-    return ",".join(
-        [
-            "1" if settings["enabled"] else "0",
-            "1" if settings["landscape"] else "0",
-            "1" if settings["portrait"] else "0",
-            "1" if settings["flip_left"] else "0",
-            "1" if settings.get("double_rotate") else "0",
-            settings.get("crop_ratio", "none"),
-            settings.get("crop_type", "none"),
-            settings.get("crop_pos", "center"),
-            "1" if settings.get("crop_alt") else "0",
-            "1" if settings.get("mute_audio") else "0",
-        ]
-    )
-
-
-def _decode_flags(value: str) -> dict:
-    parts = value.split(",")
-    base = {
+def _default_flags() -> dict:
+    return {
         "enabled": False,
         "landscape": False,
         "portrait": False,
@@ -32,6 +16,27 @@ def _decode_flags(value: str) -> dict:
         "crop_alt": False,
         "mute_audio": False,
     }
+
+
+def _encode_flags(settings: dict) -> str:
+    return json.dumps(settings, ensure_ascii=False, separators=(",", ":"))
+
+
+def _decode_flags(value: str) -> dict:
+    base = _default_flags()
+    if value.startswith("{"):
+        try:
+            data = json.loads(value)
+        except (ValueError, TypeError):
+            return base
+        if isinstance(data, dict):
+            for key in base:
+                if key in data:
+                    base[key] = data[key]
+            if base["crop_pos"] not in ("center", "top", "bottom"):
+                base["crop_pos"] = "center"
+        return base
+    parts = value.split(",")
     if len(parts) < 6:
         return base
     base.update(
@@ -60,21 +65,6 @@ def _decode_flags(value: str) -> dict:
     return base
 
 
-def _default_flags() -> dict:
-    return {
-        "enabled": False,
-        "landscape": False,
-        "portrait": False,
-        "flip_left": False,
-        "double_rotate": False,
-        "crop_ratio": "none",
-        "crop_type": "none",
-        "crop_pos": "center",
-        "crop_alt": False,
-        "mute_audio": False,
-    }
-
-
 class FlagSettings(RedisBase):
     prefix = ""
 
@@ -99,6 +89,17 @@ class DefaultSettings(RedisBase):
         value = await self._get(CACHE_PREFIX + f"default:{mode_key}")
         if not value:
             return {"enabled": False, "send_as": "document"}
+        if value.startswith("{"):
+            try:
+                data = json.loads(value)
+            except (ValueError, TypeError):
+                return {"enabled": False, "send_as": "document"}
+            if not isinstance(data, dict):
+                return {"enabled": False, "send_as": "document"}
+            send_as = data.get("send_as", "document")
+            if send_as not in ("document", "video"):
+                send_as = "document"
+            return {"enabled": bool(data.get("enabled", False)), "send_as": send_as}
         parts = value.split(",")
         return {
             "enabled": parts[0] == "1",
@@ -110,11 +111,15 @@ class DefaultSettings(RedisBase):
         }
 
     async def set(self, mode_key: str, settings: dict) -> None:
-        value = ",".join(
-            [
-                "1" if settings["enabled"] else "0",
-                "video" if settings.get("send_as") == "video" else "document",
-            ]
+        value = json.dumps(
+            {
+                "enabled": bool(settings.get("enabled", False)),
+                "send_as": (
+                    "video" if settings.get("send_as") == "video" else "document"
+                ),
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
         )
         await self._set(CACHE_PREFIX + f"default:{mode_key}", value)
 
@@ -123,26 +128,25 @@ class FileIdCache(RedisBase):
     @staticmethod
     def _signature(mode: str, settings: dict | None) -> str:
         if mode in ("animation", "note") and settings:
-            parts = [
-                "1" if settings.get(key) else "0"
-                for key in (
-                    "landscape",
-                    "portrait",
-                    "flip_left",
-                    "double_rotate",
+            return (
+                f"{mode}:"
+                + json.dumps(
+                    settings,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
                 )
-            ]
-            parts.append(settings.get("crop_ratio", "none"))
-            parts.append(settings.get("crop_type", "none"))
-            if mode == "note":
-                parts.append(settings.get("crop_pos", "center"))
-                parts.append("1" if settings.get("crop_alt") else "0")
-                parts.append("1" if settings.get("mute_audio") else "0")
-            elif mode == "animation":
-                parts.append(settings.get("crop_pos", "center"))
-            return f"{mode}:{'_'.join(parts)}"
+            )
         if mode == "default" and settings:
-            return f"default:{settings.get('send_as', 'document')}"
+            return (
+                "default:"
+                + json.dumps(
+                    settings,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                )
+            )
         return mode
 
     @staticmethod

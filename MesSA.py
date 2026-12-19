@@ -13,14 +13,13 @@ from aiogram.types import (
 )
 
 from Reply import (
-    BUTTON_NAMES,
     LINK_FAIL_TEXT,
     LINK_FAIL_WORDS,
     PARTIAL_FAIL_MSG,
     PROGRESS_TEXT,
     WAIT_TEXT,
 )
-from bToN import build_specific_markup
+from bToN import next_markup
 from cAsh import ffmpeg_queue, get_mode_key, queue, safe_delete
 from cAsh_Two import AnimationSettings, DefaultSettings, FileIdCache, NoteSettings
 from FFMpe import to_animation, to_note_trim, to_voice
@@ -59,13 +58,6 @@ async def _send(message, use_answer, text=None, **kwargs):
     return await message.reply(text, **kwargs)
 
 
-async def _next_markup(btn_cycle, chat_id: int):
-    index = await btn_cycle.get_index(chat_id)
-    markup = build_specific_markup(index)
-    await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
-    return markup
-
-
 async def send_cached(
     file_id: str,
     message: Message,
@@ -78,14 +70,14 @@ async def send_cached(
 ) -> bool:
     try:
         if mode == "voice":
-            markup = await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+            markup = await next_markup(btn_cycle, chat_id) if btn_cycle else None
             await (
                 message.answer_voice(file_id, reply_markup=markup)
                 if use_answer
                 else message.reply_voice(file_id, reply_markup=markup)
             )
         elif mode == "note":
-            markup = await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+            markup = await next_markup(btn_cycle, chat_id) if btn_cycle else None
             await (
                 message.answer_video_note(file_id, reply_markup=markup)
                 if use_answer
@@ -94,7 +86,7 @@ async def send_cached(
         elif mode == "animation":
             if status is not None:
                 markup = (
-                    await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+                    await next_markup(btn_cycle, chat_id) if btn_cycle else None
                 )
                 await status.edit_media(
                     InputMediaAnimation(media=file_id), reply_markup=markup
@@ -109,7 +101,7 @@ async def send_cached(
             send_as = (cache_settings or {}).get("send_as", "document")
             if status is not None:
                 markup = (
-                    await _next_markup(btn_cycle, chat_id) if btn_cycle else None
+                    await next_markup(btn_cycle, chat_id) if btn_cycle else None
                 )
                 if send_as == "video":
                     await status.edit_media(
@@ -197,7 +189,7 @@ async def process_entry(
             if await run_ffmpeg_op(message, to_voice, in_path, out_path) and os.path.exists(
                 out_path
             ):
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 sent = await (
                     message.answer_voice(FSInputFile(out_path), reply_markup=markup)
                     if use_answer
@@ -213,7 +205,7 @@ async def process_entry(
             if await run_ffmpeg_op(
                 message, to_note_trim, in_path, out_path, "0", None, cache_settings
             ):
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 sent = await (
                     message.answer_video_note(
                         FSInputFile(out_path), reply_markup=markup
@@ -235,7 +227,7 @@ async def process_entry(
             if await run_ffmpeg_op(
                 message, to_animation, in_path, out_path, cache_settings
             ) and os.path.exists(out_path):
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 sent = await status.edit_media(
                     InputMediaAnimation(media=FSInputFile(out_path)),
                     reply_markup=markup,
@@ -251,7 +243,7 @@ async def process_entry(
             return False, False, False
         fallback = str(entry.get("id") or temp_id)
         if cache_settings.get("send_as", "document") == "video":
-            markup = await _next_markup(btn_cycle, chat_id)
+            markup = await next_markup(btn_cycle, chat_id)
             sent = await status.edit_media(
                 InputMediaVideo(media=FSInputFile(in_path)),
                 reply_markup=markup,
@@ -263,7 +255,7 @@ async def process_entry(
         else:
             ext = os.path.splitext(in_path)[1]
             filename = f"{make_name(info, fallback)}{ext}"
-            markup = await _next_markup(btn_cycle, chat_id)
+            markup = await next_markup(btn_cycle, chat_id)
             sent = await status.edit_media(
                 InputMediaDocument(
                     media=FSInputFile(in_path, filename=filename),

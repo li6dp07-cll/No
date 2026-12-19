@@ -38,11 +38,11 @@ def _button(text, key, callback_data, style=None):
 def _toggle_button(
     label_on, label_off, field, flag, owner_id, mode_key, key_on, key_off
 ) -> InlineKeyboardButton:
-    return InlineKeyboardButton(
-        text=label_on if flag else label_off,
-        icon_custom_emoji_id=emoji_id(key_on) if flag else emoji_id(key_off),
-        callback_data=f"toggle_state:{field}|{owner_id}|{mode_key}",
-        style="primary" if flag else "danger",
+    return _button(
+        label_on if flag else label_off,
+        key_on if flag else key_off,
+        f"toggle_state:{field}|{owner_id}|{mode_key}",
+        "primary" if flag else "danger",
     )
 
 
@@ -72,6 +72,11 @@ def build_specific_markup(index: int) -> InlineKeyboardMarkup | None:
     name = BUTTON_NAMES[index % len(BUTTON_NAMES)]
     style = BUTTON_STYLES[index % len(BUTTON_STYLES)]
     return build_markup(name, user_id, style)
+
+
+async def next_markup(btn_cycle, chat_id: int):
+    index = await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
+    return build_specific_markup(index)
 
 
 def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:

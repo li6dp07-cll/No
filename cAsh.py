@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
+import json
 import logging
+import time
 
 import redis.asyncio as aioredis
 from aiogram.fsm.storage.redis import RedisStorage
@@ -91,13 +93,20 @@ class FFmpegQueue:
 class RedisBase:
     def __init__(self, client: aioredis.Redis | None) -> None:
         self._client = client
-        self._memory: dict[str, str] = {}
+        self._memory: dict[str, tuple[str, float | None]] = {}
 
     async def _get(self, key: str) -> str | None:
         if self._client:
             value = await self._client.get(key)
             return value.decode() if value else None
-        return self._memory.get(key)
+        entry = self._memory.get(key)
+        if not entry:
+            return None
+        value, expires = entry
+        if expires is not None and time.monotonic() > expires:
+            self._memory.pop(key, None)
+            return None
+        return value
 
     async def _set(self, key: str, value: str, ttl: int | None = None) -> None:
         if self._client:
@@ -106,7 +115,8 @@ class RedisBase:
             else:
                 await self._client.set(key, value)
         else:
-            self._memory[key] = value
+            expires = time.monotonic() + ttl if ttl else None
+            self._memory[key] = (value, expires)
 
     async def _del(self, key: str) -> None:
         if self._client:
@@ -168,11 +178,12 @@ class ButtonCycleStorage(RedisBase):
         value = await self._get(CACHE_PREFIX + f"btn_cycle:{chat_id}")
         return int(value) if value else 0
 
-    async def advance(self, chat_id: int, total: int) -> None:
+    async def advance(self, chat_id: int, total: int) -> int:
         index = await self.get_index(chat_id)
         await self._set(
             CACHE_PREFIX + f"btn_cycle:{chat_id}", str((index + 1) % total)
         )
+        return index
 
 
 class MergeStorage(RedisBase):
@@ -200,13 +211,30 @@ class LabelStorage(RedisBase):
         value = await self._get(CACHE_PREFIX + f"label:{key}")
         if not value:
             return None, None
+        if value.startswith("{"):
+            try:
+                data = json.loads(value)
+            except (ValueError, TypeError):
+                return None, None
+            if not isinstance(data, dict):
+                return None, None
+            text = data.get("text")
+            emoji = data.get("emoji")
+            return (
+                text if isinstance(text, str) else None,
+                emoji if isinstance(emoji, str) and emoji else None,
+            )
         if "|" in value:
             text, emoji_id = value.split("|", 1)
             return text, emoji_id or None
         return value, None
 
     async def set(self, key: str, text: str, emoji_id: str | None = None) -> None:
-        value = f"{text}|{emoji_id}" if emoji_id else text
+        value = json.dumps(
+            {"text": text, "emoji": emoji_id or ""},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
         await self._set(CACHE_PREFIX + f"label:{key}", value)
 
 

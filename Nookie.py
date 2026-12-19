@@ -10,7 +10,6 @@ import Nookie_Two
 from Reply import (
     ADMIN_COMMANDS,
     BOT_TRIGGER,
-    BUTTON_NAMES,
     EDIT_KEYWORDS,
     INTRUDER_MSG,
     INTRUDER_PRIVATE_WORDS,
@@ -30,7 +29,7 @@ from bToN import (
     build_intruder_markup,
     build_lang_markup,
     build_mode_markup,
-    build_specific_markup,
+    next_markup,
 )
 from bToN_Two import build_animation_markup, build_note_markup
 from bToN_cV import handle_label_change
@@ -47,14 +46,6 @@ from sTick import handle_merge_keyword
 
 log = logging.getLogger("voicebot")
 URL_RE = re.compile(r"https?://\S+")
-
-
-async def _random_markup(btn_cycle, chat_id: int):
-    total = len(BUTTON_NAMES)
-    index = await btn_cycle.get_index(chat_id)
-    markup = build_specific_markup(index)
-    await btn_cycle.advance(chat_id, total)
-    return markup
 
 
 async def _group_owner_id(bot, chat_id: int) -> int | None:
@@ -231,7 +222,7 @@ async def handle_message(
                 index = await counter.next_index(user_id, len(RANDOM_REPLIES))
                 await message.reply(
                     _pick_random_reply(index),
-                    reply_markup=await _random_markup(btn_cycle, chat_id),
+                    reply_markup=await next_markup(btn_cycle, chat_id),
                 )
             return
         use_answer = await clean.is_clean(mode_key)
@@ -295,7 +286,7 @@ async def handle_message(
         index = await counter.next_index(user_id, len(RANDOM_REPLIES))
         await message.reply(
             _pick_random_reply(index),
-            reply_markup=await _random_markup(btn_cycle, chat_id),
+            reply_markup=await next_markup(btn_cycle, chat_id),
         )
 
 

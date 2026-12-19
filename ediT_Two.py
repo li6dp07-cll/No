@@ -14,7 +14,6 @@ from aiogram.types import (
 )
 
 from Reply import (
-    BUTTON_NAMES,
     EDIT_FAIL_MSG,
     MEDIA_ANIMATION,
     MEDIA_AUDIO,
@@ -23,7 +22,7 @@ from Reply import (
     MEDIA_NOTE,
     MEDIA_VIDEO,
 )
-from bToN import build_specific_markup
+from bToN import next_markup
 from cAsh import safe_delete
 from cAsh_Two import FileIdCache
 from FFMpe import _trim, _trim_reencode, _trim_voice_reencode
@@ -51,13 +50,6 @@ _MEDIA_NAMES = {
 }
 
 _EDIT_MEDIA_TYPES = ("animation", "video", "audio", "document")
-
-
-async def _next_markup(btn_cycle, chat_id: int):
-    index = await btn_cycle.get_index(chat_id)
-    markup = build_specific_markup(index)
-    await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
-    return markup
 
 
 async def handle_pending_edit(
@@ -108,7 +100,7 @@ async def handle_pending_edit(
     if cached:
         try:
             if media_type in _EDIT_MEDIA_TYPES:
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 if media_type == "animation":
                     sent = await prompt_message.edit_media(
                         InputMediaAnimation(media=cached),
@@ -131,7 +123,7 @@ async def handle_pending_edit(
                     )
                 edited = True
             else:
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 await _reply_cached(message, media_type, cached, markup)
                 await safe_delete(prompt_message)
             return True
@@ -157,7 +149,7 @@ async def handle_pending_edit(
         )
         if success:
             if media_type in _EDIT_MEDIA_TYPES:
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 if media_type == "animation":
                     sent = await prompt_message.edit_media(
                         InputMediaAnimation(media=FSInputFile(out_path)),
@@ -180,7 +172,7 @@ async def handle_pending_edit(
                     )
                 edited = True
             else:
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 sent = await _send_file(message, media_type, out_path, markup)
             await file_cache.set_by_source(
                 file_id, action, detail, _file_id_of(sent, media_type)

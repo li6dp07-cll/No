@@ -6,7 +6,6 @@ from aiogram import Bot
 from aiogram.types import FSInputFile, Message
 
 from Reply import (
-    BUTTON_NAMES,
     MEDIA_AUDIO,
     MEDIA_AUDIO_FILE,
     MERGE_APPLY,
@@ -16,7 +15,7 @@ from Reply import (
     MERGE_PROMPT,
     MERGE_SAVED,
 )
-from bToN import build_specific_markup
+from bToN import next_markup
 from cAsh import get_mode_key, safe_delete
 from cAsh_Two import FileIdCache, NoteSettings
 from FFMpe import merge_audio_to_note
@@ -24,13 +23,6 @@ from MesSA import run_ffmpeg_op
 from TrANs import cleanup, user_dir
 
 log = logging.getLogger("voicebot")
-
-
-async def _next_markup(btn_cycle, chat_id: int):
-    index = await btn_cycle.get_index(chat_id)
-    markup = build_specific_markup(index)
-    await btn_cycle.advance(chat_id, len(BUTTON_NAMES))
-    return markup
 
 
 async def handle_merge_keyword(
@@ -87,7 +79,7 @@ async def handle_merge_keyword(
                 reply.video_note.duration,
             )
             if success and os.path.exists(out_path):
-                markup = await _next_markup(btn_cycle, chat_id)
+                markup = await next_markup(btn_cycle, chat_id)
                 sent = await message.reply_video_note(
                     FSInputFile(out_path), reply_markup=markup
                 )
