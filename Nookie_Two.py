@@ -17,6 +17,7 @@ from Reply import (
 from bToN import (
     build_default_markup,
     build_lang_markup,
+    build_merge_shortest_markup,
     build_mode_markup,
 )
 from bToN_Two import (
@@ -60,6 +61,30 @@ async def mode_markup(modes, lang, restrict, clean, owner_id, mode_key, is_priva
         (not is_private) and await restrict.is_restricted(mode_key),
         await clean.is_clean(mode_key),
     )
+
+
+async def _handle_merge_shortest(callback, data: str, merge) -> bool:
+    parts = data.split(":")
+    if len(parts) != 2:
+        await callback.answer()
+        return True
+    try:
+        owner_id = int(parts[1])
+    except ValueError:
+        await callback.answer()
+        return True
+    if callback.from_user.id != owner_id:
+        await callback.answer(MODE_DENIED, show_alert=True)
+        return True
+    new_state = await merge.toggle_shortest(owner_id)
+    if new_state is None:
+        await callback.answer()
+        return True
+    await callback.message.edit_reply_markup(
+        reply_markup=build_merge_shortest_markup(owner_id, new_state)
+    )
+    await callback.answer()
+    return True
 
 
 async def _handle_intruder(
@@ -292,6 +317,9 @@ async def handle_callback(
         await callback.answer()
         return
     data = callback.data or ""
+    if data.startswith("merge_shortest:"):
+        await _handle_merge_shortest(callback, data, merge)
+        return
     if data.startswith("intruder:"):
 
         async def _pending_fn(pending_message):

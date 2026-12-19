@@ -256,3 +256,15 @@ def build_lang_markup(
             ],
         ]
     )
+
+
+def build_merge_shortest_markup(
+    user_id: int, active: bool = False
+) -> InlineKeyboardMarkup:
+    button = _button(
+        label("merge_shortest"),
+        "merge_shortest",
+        f"merge_shortest|{user_id}",
+        _style(active),
+    )
+    return InlineKeyboardMarkup(inline_keyboard=[[button]])

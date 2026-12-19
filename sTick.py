@@ -14,7 +14,7 @@ from Reply import (
     MERGE_NO_VIDEO,
     MERGE_SAVED,
 )
-from bToN import next_markup
+from bToN import build_merge_shortest_markup, next_markup
 from cAsh import get_mode_key, safe_delete
 from cAsh_Two import FileIdCache, NoteSettings
 from FFMpe import merge_audio_to_note
@@ -46,8 +46,11 @@ async def handle_merge_keyword(
             audio_type = MEDIA_AUDIO_FILE
             file_id = reply.audio.file_id
             audio_kind = "audio"
-        await merge.set(user_id, file_id, reply.message_id, audio_kind)
-        await message.reply(MERGE_SAVED.format(audio_type))
+        await merge.set(user_id, file_id, reply.message_id, audio_kind, False)
+        await message.reply(
+            MERGE_SAVED.format(audio_type),
+            reply_markup=build_merge_shortest_markup(user_id, False),
+        )
         return True
     if text == MERGE_APPLY:
         if not reply or not reply.video_note:
@@ -57,7 +60,7 @@ async def handle_merge_keyword(
         stored = await merge.get(user_id)
         if not stored:
             return False
-        audio_message_id, audio_file_id, audio_kind = stored
+        audio_message_id, audio_file_id, audio_kind, shortest = stored
         audio_type = MEDIA_AUDIO if audio_kind == "voice" else MEDIA_AUDIO_FILE
         await merge.clear(user_id)
         chat_id, _, mode_key = get_mode_key(message)
@@ -79,6 +82,7 @@ async def handle_merge_keyword(
                 audio_path,
                 out_path,
                 reply.video_note.duration,
+                shortest,
             )
             if success and os.path.exists(out_path):
                 markup = await next_markup(btn_cycle, chat_id)
@@ -88,7 +92,7 @@ async def handle_merge_keyword(
                 await file_cache.set_by_source(
                     reply.video_note.file_id,
                     "merge",
-                    "direct",
+                    "shortest" if shortest else "direct",
                     sent.video_note.file_id,
                     settings,
                     "note",

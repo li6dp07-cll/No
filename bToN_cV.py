@@ -21,6 +21,7 @@ from Reply import (
     LABEL_PROMPT_KEY,
     LABEL_PROMPT_VALUE,
     LABEL_SAVED,
+    MERGE_SHORTEST,
     LANDSCAPE,
     LANG_BACK,
     LANG_ENG,
@@ -68,6 +69,7 @@ LABEL_KEYS = {
     "back": LANG_BACK,
     "intruder_allow": INTRUDER_ALLOW,
     "intruder_deny": INTRUDER_DENY,
+    "merge_shortest": MERGE_SHORTEST,
 }
 
 LABEL_STATE: dict[int, dict] = {}

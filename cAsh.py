@@ -200,19 +200,24 @@ class MergeStorage(RedisBase):
         return count
 
     async def set(
-        self, user_id: int, file_id: str, message_id: int, audio_type: str = "voice"
+        self,
+        user_id: int,
+        file_id: str,
+        message_id: int,
+        audio_type: str = "voice",
+        shortest: bool = False,
     ) -> None:
         await self._set(
             CACHE_PREFIX + f"merge:{user_id}",
-            f"{message_id}:{file_id}:{audio_type}",
+            f"{message_id}:{file_id}:{audio_type}:{'1' if shortest else '0'}",
         )
         await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", "0")
 
-    async def get(self, user_id: int) -> tuple[int, str, str] | None:
+    async def get(self, user_id: int) -> tuple[int, str, str, bool] | None:
         value = await self._get(CACHE_PREFIX + f"merge:{user_id}")
         if not value:
             return None
-        parts = value.split(":", 2)
+        parts = value.split(":", 3)
         if len(parts) < 2:
             return None
         try:
@@ -221,7 +226,20 @@ class MergeStorage(RedisBase):
             return None
         file_id = parts[1]
         audio_type = parts[2] if len(parts) > 2 else "voice"
-        return message_id, file_id, audio_type
+        shortest = parts[3] == "1" if len(parts) > 3 else False
+        return message_id, file_id, audio_type, shortest
+
+    async def toggle_shortest(self, user_id: int) -> bool | None:
+        stored = await self.get(user_id)
+        if not stored:
+            return None
+        message_id, file_id, audio_type, shortest = stored
+        new_shortest = not shortest
+        await self._set(
+            CACHE_PREFIX + f"merge:{user_id}",
+            f"{message_id}:{file_id}:{audio_type}:{'1' if new_shortest else '0'}",
+        )
+        return new_shortest
 
     async def clear(self, user_id: int) -> None:
         await self._del(CACHE_PREFIX + f"merge:{user_id}")

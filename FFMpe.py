@@ -41,19 +41,19 @@ async def _trim_voice_reencode(
 
 
 def _rotation_filters(settings: dict) -> list[str]:
-    filters: list[str] = []
     double_rot = settings.get("double_rotate")
     if settings.get("landscape"):
-        filters.append(
+        return [
             "transpose=1,transpose=1,transpose=1" if double_rot else "transpose=1"
-        )
-    elif settings.get("portrait"):
-        filters.append(
+        ]
+    if settings.get("portrait"):
+        return [
             "transpose=2,transpose=2,transpose=2" if double_rot else "transpose=2"
-        )
-    elif double_rot:
-        filters.append("transpose=2,transpose=2,transpose=2,transpose=2")
-    return filters
+        ]
+    if double_rot:
+        count = 4 if settings.get("flip_left") else 3
+        return [",".join(["transpose=2"] * count)]
+    return []
 
 
 def _flip_filters(settings: dict) -> list[str]:
@@ -68,17 +68,16 @@ def _ratio_filter(settings: dict, is_animation: bool) -> str | None:
         ratio_w, ratio_h = map(int, crop_ratio.split(":"))
     except Exception:
         return None
-    if ratio_w < ratio_h:
-        return f"crop='ih*{ratio_w}/{ratio_h}':'ih'"
-    if not is_animation:
-        return f"crop='iw':'iw*{ratio_h}/{ratio_w}'"
+    out_w = f"trunc(min(iw\,ih*{ratio_w}/{ratio_h})/2)*2"
+    out_h = f"trunc(min(ih\,iw*{ratio_h}/{ratio_w})/2)*2"
+    if ratio_w < ratio_h or not is_animation:
+        return f"crop='{out_w}':'{out_h}'"
     pos = settings.get("crop_pos", "center")
-    out_h = f"iw*{ratio_h}/{ratio_w}"
     if pos == "top":
-        return f"crop='iw':'{out_h}':'0':'0'"
+        return f"crop='{out_w}':'{out_h}':'(iw-{out_w})/2':'0'"
     if pos == "bottom":
-        return f"crop='iw':'{out_h}':'0':'ih-{out_h}'"
-    return f"crop='iw':'{out_h}'"
+        return f"crop='{out_w}':'{out_h}':'(iw-{out_w})/2':'ih-{out_h}'"
+    return f"crop='{out_w}':'{out_h}'"
 
 
 def _optional_filters(settings: dict, is_animation: bool) -> list[str]:
@@ -144,11 +143,21 @@ async def to_animation(
     in_path: str, out_path: str, settings: dict | None = None
 ) -> bool:
     settings = settings or {}
-    args = ["-y", "-i", in_path, "-an", "-c:v", "libx264"]
     filters = _optional_filters(settings, is_animation=True)
-    if filters:
-        args.extend(["-vf", ",".join(filters)])
-    args.extend(["-f", "mp4", out_path])
+    filters.append("scale=trunc(iw/2)*2:trunc(ih/2)*2")
+    args = [
+        "-y",
+        "-i",
+        in_path,
+        "-an",
+        "-c:v",
+        "libx264",
+        "-vf",
+        ",".join(filters),
+        "-f",
+        "mp4",
+        out_path,
+    ]
     return await _run_ffmpeg(*args)
 
 
@@ -157,6 +166,7 @@ async def merge_audio_to_note(
     audio_path: str,
     out_path: str,
     duration: float | None = None,
+    shortest: bool = False,
 ) -> bool:
     args = ["-y", "-i", video_path, "-i", audio_path]
     if duration:
@@ -168,5 +178,7 @@ async def merge_audio_to_note(
             "-c:v", "libx264",
         ]
     )
+    if shortest:
+        args.append("-shortest")
     args.append(out_path)
     return await _run_ffmpeg(*args)
