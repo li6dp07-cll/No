@@ -16,8 +16,8 @@ _DEFAULT_ROWS = {
     "note": [
         ["dimensions"],
         ["portrait", "enable", "landscape"],
-        ["double_rotate", "flip"],
-        ["crop_bottom", "crop_alt", "crop_mute", "crop_top"],
+        ["double_rotate", "flip", "crop_mute"],
+        ["crop_bottom", "crop_alt", "crop_top"],
     ],
 }
 
