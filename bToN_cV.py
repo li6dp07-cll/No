@@ -38,6 +38,8 @@ from Reply import (
 
 log = logging.getLogger("voicebot")
 
+EMPTY_EMOJI_TEXT = "\ufe0f"
+
 LABEL_KEYS = {
     "mode_voice": MODE_VOICE,
     "mode_default": MODE_DEFAULT,
@@ -74,8 +76,15 @@ _LABELS: dict[str, tuple[str, str | None, str | None]] = {
 }
 
 
+def _normalize_label_text(text: str, emoji: str | None) -> str:
+    if emoji and not text.strip(EMPTY_EMOJI_TEXT):
+        return EMPTY_EMOJI_TEXT
+    return text
+
+
 def label(key: str) -> str:
-    return _LABELS.get(key, (LABEL_KEYS.get(key, key), None, None))[0]
+    text, emoji, _ = _LABELS.get(key, (LABEL_KEYS.get(key, key), None, None))
+    return _normalize_label_text(text, emoji)
 
 
 def emoji_id(key: str) -> str | None:
@@ -91,6 +100,7 @@ def _extract_custom_emoji(message) -> tuple[str, str | None, str | None]:
             end = start + entity.length
             clean = (text[:start] + text[end:]).strip()
             fallback = text[start:end] or None
+            clean = _normalize_label_text(clean, entity.custom_emoji_id)
             return clean, entity.custom_emoji_id, fallback
     return text.strip(), None, None
 
@@ -98,7 +108,8 @@ def _extract_custom_emoji(message) -> tuple[str, str | None, str | None]:
 def _format_label_html(
     text: str, emoji: str | None, fallback: str | None
 ) -> str:
-    escaped_text = html.escape(text)
+    visible_text = text.strip(EMPTY_EMOJI_TEXT)
+    escaped_text = html.escape(visible_text)
     if not emoji:
         return escaped_text
     glyph = html.escape(fallback or "⭐")
@@ -124,8 +135,9 @@ async def load_labels(labels) -> None:
     for key in LABEL_KEYS:
         text, emoji, fallback = await labels.get(key)
         if text is not None or emoji is not None:
+            resolved = text if text is not None else LABEL_KEYS[key]
             _LABELS[key] = (
-                text if text is not None else LABEL_KEYS[key],
+                _normalize_label_text(resolved, emoji),
                 emoji,
                 fallback,
             )
@@ -144,7 +156,7 @@ async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
         return False
     if state["step"] == "key":
         clean_text, emoji, _ = _extract_custom_emoji(message)
-        key = _find_key(clean_text) or _find_key(emoji or "")
+        key = _find_key(clean_text.strip(EMPTY_EMOJI_TEXT)) or _find_key(emoji or "")
         if key is None:
             LABEL_STATE.pop(user_id, None)
             await message.reply(LABEL_NOT_FOUND)
