@@ -82,7 +82,11 @@ async def notify_intruder(
     await bot.send_message(
         owner_id,
         text,
-        reply_markup=build_intruder_markup(target_id, group_owner or target_id),
+        reply_markup=build_intruder_markup(
+            target_id,
+            group_owner or target_id,
+            is_group_owner=group_owner is not None,
+        ),
         parse_mode="HTML",
         disable_web_page_preview=True,
     )

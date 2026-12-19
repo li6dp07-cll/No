@@ -123,12 +123,15 @@ def emoji_id(key: str) -> str | None:
 def _extract_custom_emoji(message) -> tuple[str, str | None, str | None]:
     text = message.text or ""
     entities = message.entities or []
+    encoded = text.encode("utf-16-le")
     for entity in entities:
         if entity.type == "custom_emoji":
-            start = entity.offset
-            end = start + entity.length
-            clean = (text[:start] + text[end:]).strip()
-            fallback = text[start:end] or None
+            start = entity.offset * 2
+            end = (entity.offset + entity.length) * 2
+            prefix = encoded[:start].decode("utf-16-le")
+            suffix = encoded[end:].decode("utf-16-le")
+            clean = (prefix + suffix).strip()
+            fallback = encoded[start:end].decode("utf-16-le") or None
             clean = _normalize_label_text(clean, entity.custom_emoji_id)
             return clean, entity.custom_emoji_id, fallback
     return text.strip(), None, None
@@ -146,16 +149,33 @@ def _format_label_html(
     return f"{tag} {escaped_text}" if escaped_text else tag
 
 
-def _find_key(query: str) -> str | None:
-    if not query:
+def _find_key(query_text: str, query_emoji: str | None = None) -> str | None:
+    visible_query = query_text.strip(EMPTY_EMOJI_TEXT)
+    if not visible_query and not query_emoji:
         return None
-    if query in LABEL_KEYS:
-        return query
-    for key, default_val in LABEL_KEYS.items():
-        if query == default_val:
-            return key
+    if query_emoji:
+        for key in LABEL_KEYS:
+            cur_text, cur_emoji, _ = _LABELS.get(key, (None, None, None))
+            cur_visible = (cur_text or "").strip(EMPTY_EMOJI_TEXT)
+            if cur_emoji == query_emoji and cur_visible == visible_query:
+                return key
+        if not visible_query:
+            for key in LABEL_KEYS:
+                _, cur_emoji, _ = _LABELS.get(key, (None, None, None))
+                if cur_emoji == query_emoji:
+                    return key
+        return None
+    if visible_query in LABEL_KEYS:
+        return visible_query
+    for key in LABEL_KEYS:
         cur_text, cur_emoji, _ = _LABELS.get(key, (None, None, None))
-        if query == cur_text or query == cur_emoji:
+        cur_visible = (cur_text or "").strip(EMPTY_EMOJI_TEXT)
+        if cur_emoji is None and cur_visible == visible_query:
+            return key
+    for key, default_val in LABEL_KEYS.items():
+        cur_text, _, _ = _LABELS.get(key, (None, None, None))
+        cur_visible = (cur_text or "").strip(EMPTY_EMOJI_TEXT)
+        if cur_visible == visible_query or default_val.strip(EMPTY_EMOJI_TEXT) == visible_query:
             return key
     return None
 
@@ -185,7 +205,7 @@ async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
         return False
     if state["step"] == "key":
         clean_text, emoji, _ = _extract_custom_emoji(message)
-        key = _find_key(clean_text.strip(EMPTY_EMOJI_TEXT)) or _find_key(emoji or "")
+        key = _find_key(clean_text, emoji)
         if key is None:
             LABEL_STATE.pop(user_id, None)
             await message.reply(LABEL_NOT_FOUND)

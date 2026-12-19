@@ -67,6 +67,35 @@ async def _handle_merge_shortest(callback, data: str, merge) -> bool:
     return True
 
 
+def _intruder_group_name(message) -> str | None:
+    text = message.text or ""
+    encoded = text.encode("utf-16-le")
+    for entity in message.entities or ():
+        if entity.type == "spoiler":
+            start = entity.offset * 2
+            end = (entity.offset + entity.length) * 2
+            title = encoded[start:end].decode("utf-16-le").strip()
+            if title:
+                return title
+    return None
+
+
+async def _intruder_user_name(bot, target_id: int, link_id: int) -> str | None:
+    pending_message = PENDING_MESSAGES.get(target_id)
+    if pending_message and getattr(pending_message, "from_user", None):
+        name = pending_message.from_user.full_name
+        if name:
+            return name
+    try:
+        chat = await bot.get_chat(link_id)
+        name = getattr(chat, "full_name", None) or getattr(chat, "title", None)
+        if name:
+            return name
+    except Exception:
+        pass
+    return None
+
+
 async def _edit_intruder_done(message, text: str, markup) -> None:
     try:
         await message.edit_text(text, reply_markup=markup)
@@ -78,21 +107,29 @@ async def _handle_intruder(
     callback, data: str, allowed, admin_ids, pending_message_fn
 ) -> bool:
     parts = data.split(":")
-    if len(parts) not in (3, 4):
+    if len(parts) not in (3, 4, 5):
         await callback.answer()
         return True
     try:
         target_id = int(parts[2])
-        link_id = int(parts[3]) if len(parts) == 4 else target_id
+        link_id = int(parts[3]) if len(parts) >= 4 else target_id
     except ValueError:
         await callback.answer()
         return True
+    if len(parts) == 5:
+        is_group_owner = parts[4] == "1"
+    else:
+        is_group_owner = len(parts) == 4 and link_id != target_id
     sub = parts[1]
     user_id = callback.from_user.id
     if user_id not in admin_ids:
         await callback.answer(MODE_DENIED, show_alert=True)
         return True
-    done_markup = build_intruder_done_markup(link_id)
+    if is_group_owner:
+        button_text = _intruder_group_name(callback.message)
+    else:
+        button_text = await _intruder_user_name(callback.bot, target_id, link_id)
+    done_markup = build_intruder_done_markup(link_id, button_text)
     if sub == "allow":
         await allowed.allow(target_id)
         await _edit_intruder_done(
