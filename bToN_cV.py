@@ -150,6 +150,12 @@ def _format_label_html(
 
 
 def _find_key(query_text: str, query_emoji: str | None = None) -> str | None:
+    if query_text == EMPTY_EMOJI_TEXT and not query_emoji:
+        for key, default_val in LABEL_KEYS.items():
+            cur_text, cur_emoji, _ = _LABELS.get(key, (default_val, None, None))
+            if cur_emoji is None and cur_text == EMPTY_EMOJI_TEXT:
+                return key
+        return None
     visible_query = query_text.strip(EMPTY_EMOJI_TEXT)
     if not visible_query and not query_emoji:
         return None
