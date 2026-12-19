@@ -121,7 +121,10 @@ async def _toggle_mode(modes, field: str, mode_key: str) -> str:
     current_mode = await modes.get(mode_key)
     if current_mode == field:
         previous = await modes.get_previous(mode_key)
-        new_mode = previous if previous else "default"
+        new_mode = previous if previous and previous != field else "default"
+        if new_mode == field:
+            new_mode = "voice"
+        await modes.set_previous(mode_key, field)
     else:
         await modes.set_previous(mode_key, current_mode)
         new_mode = field
