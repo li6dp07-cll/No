@@ -131,8 +131,8 @@ def build_mode_markup(
         ),
     }
     rows = [
+        [buttons["voice"], buttons["default"], buttons["note"]],
         [buttons["animation"]],
-        [buttons["voice"], buttons["note"], buttons["default"]],
     ]
     if is_private:
         rows.append(
