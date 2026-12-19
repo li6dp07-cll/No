@@ -82,21 +82,10 @@ async def notify_intruder(
     await bot.send_message(
         owner_id,
         text,
-        reply_markup=build_intruder_markup(target_id),
+        reply_markup=build_intruder_markup(target_id, group_owner or target_id),
         parse_mode="HTML",
         disable_web_page_preview=True,
     )
-
-
-def extract_intruder_link_id(callback_message, target_id: int) -> int:
-    for entity in callback_message.entities or ():
-        if entity.type == "text_link" and entity.url:
-            if entity.url.startswith("tg://user?id="):
-                try:
-                    return int(entity.url.split("=", 1)[1])
-                except ValueError:
-                    pass
-    return target_id
 
 
 def _pick_random_reply(index: int) -> str:

@@ -14,7 +14,6 @@ from Nookie_cV import (
     _handle_restrict_toggle,
     _handle_toggle_state,
     _toggle_mode,
-    extract_intruder_link_id,
     mode_markup,
     parse_callback,
 )
@@ -29,7 +28,7 @@ from Reply import (
 )
 from bToN import (
     build_default_markup,
-    build_intruder_result_markup,
+    build_intruder_done_markup,
     build_lang_markup,
     build_merge_shortest_markup,
 )
@@ -71,33 +70,38 @@ async def _handle_merge_shortest(callback, data: str, merge) -> bool:
 async def _handle_intruder(
     callback, data: str, allowed, admin_ids, pending_message_fn
 ) -> bool:
-    parsed = _parse_colon_int(data, 3, 2)
-    if not parsed:
+    parts = data.split(":")
+    if len(parts) not in (3, 4):
         await callback.answer()
         return True
-    parts, target_id = parsed
+    try:
+        target_id = int(parts[2])
+        link_id = int(parts[3]) if len(parts) == 4 else target_id
+    except ValueError:
+        await callback.answer()
+        return True
     sub = parts[1]
     user_id = callback.from_user.id
     if user_id not in admin_ids:
         await callback.answer(MODE_DENIED, show_alert=True)
         return True
-    pending_message = PENDING_MESSAGES.pop(target_id, None)
+    done_markup = build_intruder_done_markup(link_id)
     if sub == "allow":
         await allowed.allow(target_id)
-        base_text = INTRUDER_ALLOWED.format(INTRUDER_ALLOW)
-    else:
-        base_text = INTRUDER_DENIED.format(INTRUDER_DENY)
-    link_id = extract_intruder_link_id(callback.message, target_id)
-    try:
         await callback.message.edit_text(
-            base_text,
-            reply_markup=build_intruder_result_markup(link_id),
+            INTRUDER_ALLOWED.format(INTRUDER_ALLOW),
+            reply_markup=done_markup,
         )
-    except Exception:
-        await callback.message.edit_text(base_text)
-    await callback.answer()
-    if sub == "allow" and pending_message:
-        await pending_message_fn(pending_message)
+        pending_message = PENDING_MESSAGES.pop(target_id, None)
+        await callback.answer()
+        if pending_message:
+            await pending_message_fn(pending_message)
+    else:
+        await callback.message.edit_text(
+            INTRUDER_DENIED.format(INTRUDER_DENY),
+            reply_markup=done_markup,
+        )
+        await callback.answer()
     return True
 
 

@@ -61,23 +61,26 @@ async def next_markup(btn_cycle, chat_id: int):
     return build_specific_markup(index)
 
 
-def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
+def build_intruder_markup(
+    target_id: int, link_id: int | None = None
+) -> InlineKeyboardMarkup:
+    resolved_link_id = link_id if link_id is not None else target_id
     allow = _button(
         label("intruder_allow"),
         "intruder_allow",
-        f"intruder:allow:{target_id}",
+        f"intruder:allow:{target_id}:{resolved_link_id}",
         "primary",
     )
     deny = _button(
         label("intruder_deny"),
         "intruder_deny",
-        f"intruder:deny:{target_id}",
+        f"intruder:deny:{target_id}:{resolved_link_id}",
         "danger",
     )
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
 
 
-def build_intruder_result_markup(user_id: int) -> InlineKeyboardMarkup:
+def build_intruder_done_markup(user_id: int) -> InlineKeyboardMarkup:
     return build_markup(EMPTY_EMOJI_TEXT, user_id, "primary")
 
 
