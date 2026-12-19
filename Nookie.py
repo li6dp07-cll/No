@@ -16,6 +16,7 @@ from Reply import (
     LINK_FAIL_WORDS,
     MERGE_APPLY,
     MERGE_KEYWORD,
+    MERGE_NO_VIDEO,
     MODE_ANIMATION,
     MODE_DEFAULT,
     MODE_LANG,
@@ -190,6 +191,24 @@ async def handle_message(
         return
     text = message.text.strip()
     chat_id, user_id, mode_key = get_mode_key(message)
+    if text not in (MERGE_KEYWORD, MERGE_APPLY):
+        if await merge.has(user_id):
+            count = await merge.bump_attempts(user_id)
+            if count == 1:
+                await message.reply(MERGE_NO_VIDEO)
+            else:
+                await merge.clear(user_id)
+            return
+    elif text == MERGE_APPLY and (
+        not message.reply_to_message or not message.reply_to_message.video_note
+    ):
+        if await merge.has(user_id):
+            count = await merge.bump_attempts(user_id)
+            if count == 1:
+                await message.reply(MERGE_NO_VIDEO)
+            else:
+                await merge.clear(user_id)
+            return
     if await handle_label_change(message, bot, text, labels, admin_ids[0]):
         return
     if await handle_pending_edit(message, bot, file_cache, btn_cycle):

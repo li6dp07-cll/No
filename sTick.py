@@ -12,7 +12,6 @@ from Reply import (
     MERGE_FAIL,
     MERGE_KEYWORD,
     MERGE_NO_VIDEO,
-    MERGE_PROMPT,
     MERGE_SAVED,
 )
 from bToN import next_markup
@@ -35,36 +34,39 @@ async def handle_merge_keyword(
     btn_cycle,
 ) -> bool:
     reply = message.reply_to_message
-    if not reply:
-        return False
     user_id = message.from_user.id
     if text == MERGE_KEYWORD:
-        if not (reply.voice or reply.audio):
+        if not reply or not (reply.voice or reply.audio):
             return False
-        audio_type = MEDIA_AUDIO if reply.voice else MEDIA_AUDIO_FILE
-        file_id = reply.voice.file_id if reply.voice else reply.audio.file_id
-        await merge.set(user_id, file_id, reply.message_id)
+        if reply.voice:
+            audio_type = MEDIA_AUDIO
+            file_id = reply.voice.file_id
+            audio_kind = "voice"
+        else:
+            audio_type = MEDIA_AUDIO_FILE
+            file_id = reply.audio.file_id
+            audio_kind = "audio"
+        await merge.set(user_id, file_id, reply.message_id, audio_kind)
         await message.reply(MERGE_SAVED.format(audio_type))
         return True
     if text == MERGE_APPLY:
-        if not reply.video_note:
+        if not reply or not reply.video_note:
             await merge.clear(user_id)
             await message.reply(MERGE_NO_VIDEO)
             return True
         stored = await merge.get(user_id)
         if not stored:
             return False
-        audio_message_id, audio_file_id = stored
+        audio_message_id, audio_file_id, audio_kind = stored
+        audio_type = MEDIA_AUDIO if audio_kind == "voice" else MEDIA_AUDIO_FILE
         await merge.clear(user_id)
         chat_id, _, mode_key = get_mode_key(message)
         settings = await note.get(mode_key)
-        wait_message = await message.reply(MERGE_PROMPT.format(MEDIA_AUDIO))
         temp_id = random.randint(100000, 999999)
         workdir = user_dir(user_id, temp_id)
         video_path = os.path.join(workdir, str(reply.message_id))
         audio_path = os.path.join(workdir, str(audio_message_id))
         out_path = os.path.join(workdir, f"{reply.message_id}.mp4")
-        edited = False
         try:
             video_file = await bot.get_file(reply.video_note.file_id)
             await bot.download_file(video_file.file_path, video_path)
@@ -92,15 +94,11 @@ async def handle_merge_keyword(
                     "note",
                 )
             else:
-                await wait_message.edit_text(MERGE_FAIL.format(MEDIA_AUDIO))
-                edited = True
+                await message.reply(MERGE_FAIL.format(audio_type))
         except Exception as exc:
             log.warning("merge failed: %s", exc)
-            await wait_message.edit_text(MERGE_FAIL.format(MEDIA_AUDIO))
-            edited = True
+            await message.reply(MERGE_FAIL.format(audio_type))
         finally:
-            if not edited:
-                await safe_delete(wait_message)
             cleanup(user_id, temp_id)
         return True
     return False

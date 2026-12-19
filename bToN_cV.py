@@ -1,3 +1,4 @@
+import html
 import logging
 
 from Reply import (
@@ -68,20 +69,20 @@ LABEL_KEYS = {
 }
 
 LABEL_STATE: dict[int, dict] = {}
-_LABELS: dict[str, tuple[str, str | None]] = {
-    key: (value, None) for key, value in LABEL_KEYS.items()
+_LABELS: dict[str, tuple[str, str | None, str | None]] = {
+    key: (value, None, None) for key, value in LABEL_KEYS.items()
 }
 
 
 def label(key: str) -> str:
-    return _LABELS.get(key, (LABEL_KEYS.get(key, key), None))[0]
+    return _LABELS.get(key, (LABEL_KEYS.get(key, key), None, None))[0]
 
 
 def emoji_id(key: str) -> str | None:
-    return _LABELS.get(key, (None, None))[1]
+    return _LABELS.get(key, (None, None, None))[1]
 
 
-def _extract_custom_emoji(message) -> tuple[str, str | None]:
+def _extract_custom_emoji(message) -> tuple[str, str | None, str | None]:
     text = message.text or ""
     entities = message.entities or []
     for entity in entities:
@@ -89,15 +90,45 @@ def _extract_custom_emoji(message) -> tuple[str, str | None]:
             start = entity.offset
             end = start + entity.length
             clean = (text[:start] + text[end:]).strip()
-            return clean, entity.custom_emoji_id
-    return text.strip(), None
+            fallback = text[start:end] or None
+            return clean, entity.custom_emoji_id, fallback
+    return text.strip(), None, None
+
+
+def _format_label_html(
+    text: str, emoji: str | None, fallback: str | None
+) -> str:
+    escaped_text = html.escape(text)
+    if not emoji:
+        return escaped_text
+    glyph = html.escape(fallback or "⭐")
+    tag = f'<tg-emoji emoji-id="{html.escape(emoji)}">{glyph}</tg-emoji>'
+    return f"{tag} {escaped_text}" if escaped_text else tag
+
+
+def _find_key(query: str) -> str | None:
+    if not query:
+        return None
+    if query in LABEL_KEYS:
+        return query
+    for key, default_val in LABEL_KEYS.items():
+        if query == default_val:
+            return key
+        cur_text, cur_emoji, _ = _LABELS.get(key, (None, None, None))
+        if query == cur_text or query == cur_emoji:
+            return key
+    return None
 
 
 async def load_labels(labels) -> None:
     for key in LABEL_KEYS:
-        text, emoji = await labels.get(key)
+        text, emoji, fallback = await labels.get(key)
         if text is not None or emoji is not None:
-            _LABELS[key] = (text if text is not None else LABEL_KEYS[key], emoji)
+            _LABELS[key] = (
+                text if text is not None else LABEL_KEYS[key],
+                emoji,
+                fallback,
+            )
 
 
 async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
@@ -112,8 +143,10 @@ async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
     if not state:
         return False
     if state["step"] == "key":
-        key = text.strip()
-        if key not in LABEL_KEYS:
+        clean_text, emoji, _ = _extract_custom_emoji(message)
+        key = _find_key(clean_text) or _find_key(emoji or "")
+        if key is None:
+            LABEL_STATE.pop(user_id, None)
             await message.reply(LABEL_NOT_FOUND)
             return True
         state["key"] = key
@@ -121,12 +154,18 @@ async def handle_label_change(message, bot, text, labels, owner_id) -> bool:
         await message.reply(LABEL_PROMPT_VALUE)
         return True
     if state["step"] == "value":
-        clean_text, emoji = _extract_custom_emoji(message)
-        old_label = label(state["key"])
-        await labels.set(state["key"], clean_text, emoji)
-        _LABELS[state["key"]] = (clean_text, emoji)
-        display = clean_text or emoji or ""
-        await message.reply(LABEL_SAVED.format(old_label, display))
+        clean_text, emoji, fallback = _extract_custom_emoji(message)
+        old_text, old_emoji, old_fallback = _LABELS.get(
+            state["key"], (LABEL_KEYS.get(state["key"], state["key"]), None, None)
+        )
+        old_display = _format_label_html(old_text, old_emoji, old_fallback)
+        new_display = _format_label_html(clean_text, emoji, fallback)
+        await labels.set(state["key"], clean_text, emoji, fallback)
+        _LABELS[state["key"]] = (clean_text, emoji, fallback)
+        await message.reply(
+            LABEL_SAVED.format(old_display, new_display),
+            parse_mode="HTML",
+        )
         LABEL_STATE.pop(user_id, None)
         return True
     return False

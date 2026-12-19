@@ -187,51 +187,85 @@ class ButtonCycleStorage(RedisBase):
 
 
 class MergeStorage(RedisBase):
-    async def set(self, user_id: int, file_id: str, message_id: int) -> None:
-        await self._set(
-            CACHE_PREFIX + f"merge:{user_id}", f"{message_id}:{file_id}"
-        )
+    async def has(self, user_id: int) -> bool:
+        return await self._get(CACHE_PREFIX + f"merge:{user_id}") is not None
 
-    async def get(self, user_id: int) -> tuple[int, str] | None:
+    async def attempts(self, user_id: int) -> int:
+        value = await self._get(CACHE_PREFIX + f"merge_attempts:{user_id}")
+        return int(value) if value else 0
+
+    async def bump_attempts(self, user_id: int) -> int:
+        count = await self.attempts(user_id) + 1
+        await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", str(count))
+        return count
+
+    async def set(
+        self, user_id: int, file_id: str, message_id: int, audio_type: str = "voice"
+    ) -> None:
+        await self._set(
+            CACHE_PREFIX + f"merge:{user_id}",
+            f"{message_id}:{file_id}:{audio_type}",
+        )
+        await self._set(CACHE_PREFIX + f"merge_attempts:{user_id}", "0")
+
+    async def get(self, user_id: int) -> tuple[int, str, str] | None:
         value = await self._get(CACHE_PREFIX + f"merge:{user_id}")
-        if not value or ":" not in value:
+        if not value:
             return None
-        message_id_str, file_id = value.split(":", 1)
+        parts = value.split(":", 2)
+        if len(parts) < 2:
+            return None
         try:
-            return int(message_id_str), file_id
+            message_id = int(parts[0])
         except ValueError:
             return None
+        file_id = parts[1]
+        audio_type = parts[2] if len(parts) > 2 else "voice"
+        return message_id, file_id, audio_type
 
     async def clear(self, user_id: int) -> None:
         await self._del(CACHE_PREFIX + f"merge:{user_id}")
+        await self._del(CACHE_PREFIX + f"merge_attempts:{user_id}")
 
 
 class LabelStorage(RedisBase):
-    async def get(self, key: str) -> tuple[str | None, str | None]:
+    async def get(self, key: str) -> tuple[str | None, str | None, str | None]:
         value = await self._get(CACHE_PREFIX + f"label:{key}")
         if not value:
-            return None, None
+            return None, None, None
         if value.startswith("{"):
             try:
                 data = json.loads(value)
             except (ValueError, TypeError):
-                return None, None
+                return None, None, None
             if not isinstance(data, dict):
-                return None, None
+                return None, None, None
             text = data.get("text")
             emoji = data.get("emoji")
+            fallback = data.get("fallback")
             return (
                 text if isinstance(text, str) else None,
                 emoji if isinstance(emoji, str) and emoji else None,
+                fallback if isinstance(fallback, str) and fallback else None,
             )
         if "|" in value:
             text, emoji_id = value.split("|", 1)
-            return text, emoji_id or None
-        return value, None
+            return text, emoji_id or None, None
+        return value, None, None
 
-    async def set(self, key: str, text: str, emoji_id: str | None = None) -> None:
+    async def set(
+        self,
+        key: str,
+        text: str,
+        emoji_id: str | None = None,
+        fallback: str | None = None,
+    ) -> None:
         value = json.dumps(
-            {"text": text, "emoji": emoji_id or ""},
+            {
+                "text": text,
+                "emoji": emoji_id or "",
+                "fallback": fallback or "",
+            },
             ensure_ascii=False,
             separators=(",", ":"),
         )

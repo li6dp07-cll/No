@@ -70,10 +70,9 @@ RANDOM_REPLIES = (
 )
 MERGE_KEYWORD = "نسخ"
 MERGE_APPLY = "لصق"
-MERGE_SAVED = "تم نسخ {} للنسخ\nارسل لصق بالرد على فيدنوت"
-MERGE_PROMPT = "ارسل كلمة لصق بالرد على فيدنوت\nللقيام بنسخ {}"
+MERGE_SAVED = "تم نسخ {}\nارسل لصق بالرد ع فيدنوت"
 MERGE_FAIL = "فشل الدمج او ان {} غير صالح"
-MERGE_NO_VIDEO = "عليك ان ترسل كلمة لصق بالرد\nعلى فيدنوت"
+MERGE_NO_VIDEO = "عليك ان ترسل كلمة لصق بالرد\nع فيدنوت"
 LABEL_CHANGE_KEYWORD = "تغيير"
 LABEL_PROMPT_KEY = "مالزر الذي تريد تغيير\nاسمه"
 LABEL_PROMPT_VALUE = "مالأسم الذي تود تغيير\nاسم الزر اليه"

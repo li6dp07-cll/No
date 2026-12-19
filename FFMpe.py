@@ -165,7 +165,7 @@ async def merge_audio_to_note(
         [
             "-map", "0:v:0",
             "-map", "1:a:0",
-            "-c", "copy",
+            "-c:v", "libx264",
         ]
     )
     args.append(out_path)
