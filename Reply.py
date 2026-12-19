@@ -1,5 +1,5 @@
 BOT_TRIGGER = "بوت"
-ADMIN_COMMANDS = ("افتح", "وضع", "الوضع")
+ADMIN_COMMANDS = ("افتح", "ادت", "وضع", "الوضع")
 MODE_VOICE = "فويس"
 MODE_DEFAULT = "افتراضي"
 MODE_ANIMATION = "ستيكر"
