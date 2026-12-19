@@ -9,13 +9,15 @@ log = logging.getLogger("voicebot")
 
 _DEFAULT_ROWS = {
     "animation": [
+        ["enable"],
+        ["portrait", "landscape"],
         ["dimensions"],
-        ["portrait", "enable", "landscape"],
         ["double_rotate", "flip"],
     ],
     "note": [
+        ["enable"],
+        ["portrait", "landscape"],
         ["dimensions"],
-        ["portrait", "enable", "landscape"],
         ["double_rotate", "flip", "crop_mute"],
         ["crop_bottom", "crop_alt", "crop_top"],
     ],
