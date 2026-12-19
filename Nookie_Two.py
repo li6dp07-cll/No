@@ -14,6 +14,7 @@ from Nookie_cV import (
     _handle_restrict_toggle,
     _handle_toggle_state,
     _toggle_mode,
+    format_intruder_result,
     mode_markup,
     parse_callback,
 )
@@ -79,16 +80,24 @@ async def _handle_intruder(
     if user_id not in admin_ids:
         await callback.answer(MODE_DENIED, show_alert=True)
         return True
+    pending_message = PENDING_MESSAGES.pop(target_id, None)
     if sub == "allow":
         await allowed.allow(target_id)
-        await callback.message.edit_text(INTRUDER_ALLOWED.format(INTRUDER_ALLOW))
-        pending_message = PENDING_MESSAGES.pop(target_id, None)
-        await callback.answer()
-        if pending_message:
-            await pending_message_fn(pending_message)
+        base_text = INTRUDER_ALLOWED.format(INTRUDER_ALLOW)
     else:
-        await callback.message.edit_text(INTRUDER_DENIED.format(INTRUDER_DENY))
-        await callback.answer()
+        base_text = INTRUDER_DENIED.format(INTRUDER_DENY)
+    result_html = format_intruder_result(target_id, base_text)
+    try:
+        await callback.message.edit_text(
+            result_html,
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+        )
+    except Exception:
+        await callback.message.edit_text(base_text)
+    await callback.answer()
+    if sub == "allow" and pending_message:
+        await pending_message_fn(pending_message)
     return True
 
 

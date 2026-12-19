@@ -88,6 +88,10 @@ async def notify_intruder(
     )
 
 
+def format_intruder_result(target_id: int, base_text: str) -> str:
+    return f'<a href="tg://user?id={target_id}">{html.escape(base_text)}</a>'
+
+
 def _pick_random_reply(index: int) -> str:
     reply_text = RANDOM_REPLIES[index]
     if "{}" in reply_text:
