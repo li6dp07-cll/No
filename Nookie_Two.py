@@ -86,7 +86,7 @@ async def _handle_intruder(
         base_text = INTRUDER_ALLOWED.format(INTRUDER_ALLOW)
     else:
         base_text = INTRUDER_DENIED.format(INTRUDER_DENY)
-    result_html = format_intruder_result(target_id, base_text)
+    result_html = format_intruder_result(callback.message, target_id, base_text)
     try:
         await callback.message.edit_text(
             result_html,

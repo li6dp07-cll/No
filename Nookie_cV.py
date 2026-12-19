@@ -88,8 +88,20 @@ async def notify_intruder(
     )
 
 
-def format_intruder_result(target_id: int, base_text: str) -> str:
-    return f'<a href="tg://user?id={target_id}">{html.escape(base_text)}</a>'
+def format_intruder_result(
+    callback_message, target_id: int, base_text: str
+) -> str:
+    escaped_base = html.escape(base_text)
+    link_id = target_id
+    for entity in callback_message.entities or ():
+        if entity.type == "text_link" and entity.url:
+            if entity.url.startswith("tg://user?id="):
+                try:
+                    link_id = int(entity.url.split("=", 1)[1])
+                except ValueError:
+                    pass
+                break
+    return f'<a href="tg://user?id={link_id}">{escaped_base}</a>'
 
 
 def _pick_random_reply(index: int) -> str:
