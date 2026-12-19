@@ -14,7 +14,7 @@ from Nookie_cV import (
     _handle_restrict_toggle,
     _handle_toggle_state,
     _toggle_mode,
-    format_intruder_result,
+    extract_intruder_link_id,
     mode_markup,
     parse_callback,
 )
@@ -29,6 +29,7 @@ from Reply import (
 )
 from bToN import (
     build_default_markup,
+    build_intruder_result_markup,
     build_lang_markup,
     build_merge_shortest_markup,
 )
@@ -86,12 +87,11 @@ async def _handle_intruder(
         base_text = INTRUDER_ALLOWED.format(INTRUDER_ALLOW)
     else:
         base_text = INTRUDER_DENIED.format(INTRUDER_DENY)
-    result_html = format_intruder_result(callback.message, target_id, base_text)
+    link_id = extract_intruder_link_id(callback.message, target_id)
     try:
         await callback.message.edit_text(
-            result_html,
-            parse_mode="HTML",
-            disable_web_page_preview=True,
+            base_text,
+            reply_markup=build_intruder_result_markup(link_id),
         )
     except Exception:
         await callback.message.edit_text(base_text)

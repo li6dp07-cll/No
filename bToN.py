@@ -4,7 +4,14 @@ import os
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Reply import BUTTON_NAMES
-from bToN_cV import BUTTON_STYLES, _button, _style, _toggle_button, label
+from bToN_cV import (
+    BUTTON_STYLES,
+    EMPTY_EMOJI_TEXT,
+    _button,
+    _style,
+    _toggle_button,
+    label,
+)
 
 log = logging.getLogger("voicebot")
 
@@ -68,6 +75,10 @@ def build_intruder_markup(target_id: int) -> InlineKeyboardMarkup:
         "danger",
     )
     return InlineKeyboardMarkup(inline_keyboard=[[allow, deny]])
+
+
+def build_intruder_result_markup(user_id: int) -> InlineKeyboardMarkup:
+    return build_markup(EMPTY_EMOJI_TEXT, user_id, "primary")
 
 
 def build_mode_markup(
