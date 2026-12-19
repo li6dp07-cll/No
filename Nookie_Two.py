@@ -67,6 +67,13 @@ async def _handle_merge_shortest(callback, data: str, merge) -> bool:
     return True
 
 
+async def _edit_intruder_done(message, text: str, markup) -> None:
+    try:
+        await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await message.edit_text(text)
+
+
 async def _handle_intruder(
     callback, data: str, allowed, admin_ids, pending_message_fn
 ) -> bool:
@@ -88,18 +95,20 @@ async def _handle_intruder(
     done_markup = build_intruder_done_markup(link_id)
     if sub == "allow":
         await allowed.allow(target_id)
-        await callback.message.edit_text(
+        await _edit_intruder_done(
+            callback.message,
             INTRUDER_ALLOWED.format(INTRUDER_ALLOW),
-            reply_markup=done_markup,
+            done_markup,
         )
         pending_message = PENDING_MESSAGES.pop(target_id, None)
         await callback.answer()
         if pending_message:
             await pending_message_fn(pending_message)
     else:
-        await callback.message.edit_text(
+        await _edit_intruder_done(
+            callback.message,
             INTRUDER_DENIED.format(INTRUDER_DENY),
-            reply_markup=done_markup,
+            done_markup,
         )
         await callback.answer()
     return True
