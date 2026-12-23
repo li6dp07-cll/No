@@ -5,47 +5,10 @@ from bToN import next_markup, send_with_safe_markup
 from cAsH_Two import safe_delete
 
 
-def _media_and_kind(reply) -> tuple[object, bool] | None:
-    is_video = bool(
-        reply.video
-        or reply.video_note
-        or reply.animation
-        or (
-            reply.document
-            and reply.document.mime_type
-            and "video" in reply.document.mime_type
-        )
-    )
-    media = (
-        reply.video
-        or reply.video_note
-        or reply.animation
-        or reply.document
-        or reply.audio
-        or reply.voice
-    )
-    if not media:
-        return None
-    return media, is_video
 
 
-def _voice_allowed(reply, media) -> bool:
-    if not media or reply.animation:
-        return False
-    if reply.document:
-        mime = reply.document.mime_type or ""
-        return "video" in mime or "audio" in mime
-    return True
 
 
-async def _send_cached_direct(message, text: str, cached: str, btn_cycle, chat_id: int):
-    markup = await next_markup(btn_cycle, chat_id)
-    if text == MODE_VOICE:
-        await send_with_safe_markup(message.reply_voice, cached, reply_markup=markup)
-    else:
-        await send_with_safe_markup(
-            message.reply_video_note, cached, reply_markup=markup
-        )
 
 
 async def _deliver_and_cache(
@@ -99,3 +62,25 @@ async def _deliver_and_cache(
         media_file_id, action, detail, new_id, settings, mode_name
     )
     return edited
+
+
+async def _run_direct_ffmpeg(
+    message, in_path: str, out_path: str, is_animation: bool, is_note: bool,
+    settings, source_name: str, to_animation, to_note_trim, to_voice,
+    run_ffmpeg_op, link_fail_words
+) -> tuple[bool, str, tuple]:
+    import os, random
+    if is_animation:
+        ok = await run_ffmpeg_op(
+            message, to_animation, in_path, out_path, settings
+        ) and os.path.exists(out_path)
+        return ok, "link_fail_text", (random.choice(link_fail_words),)
+    if is_note:
+        ok = await run_ffmpeg_op(
+            message, to_note_trim, in_path, out_path, "0", None, settings
+        )
+        return ok, "link_fail_text", (random.choice(link_fail_words),)
+    ok = await run_ffmpeg_op(
+        message, to_voice, in_path, out_path
+    ) and os.path.exists(out_path)
+    return ok, "no_audio_msg", (source_name,)

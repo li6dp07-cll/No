@@ -1,27 +1,23 @@
-import random
 import re
 
 from aiogram import F
 from aiogram.types import Message
 
-import Nookie
 from MesSA_Two import check_is_admin, download_tg_bytes
 from MesSA_cV import handle_admin_logic, handle_translation_logic, process_url
 from MesSA_dAd import send_bot_msg
 from Nookie import notify_intruder
-from Nookie_cV import _open_section, send_owner_mode_menu
-from Nookie_dAd import (
-    apply_backup_bytes,
-    handle_admin_media_assign,
-    handle_bot_msg_change,
-    handle_label_change,
+from Nookie_dAd import _record_adt_message, _reject_unmerged
+from Nookie_cV import (
+    _open_section,
+    send_owner_mode_menu,
+    send_random_reply,
 )
 from Reply import (
     ADMIN_COMMANDS,
     BOT_TRIGGER,
     EDIT_KEYWORDS,
     LABEL_BACKUP_NAME,
-    LINK_FAIL_WORDS,
     MERGE_APPLY,
     MERGE_KEYWORD,
     MODE_ANIMATION,
@@ -29,9 +25,14 @@ from Reply import (
     MODE_LANG,
     MODE_NOTE,
     MODE_VOICE,
-    RANDOM_REPLIES,
 )
-from bToN import next_markup, send_with_safe_markup
+from Scoby import apply_backup_bytes
+from Scoby_Two import handle_callback
+from Scoby_dAd import (
+    handle_admin_media_assign,
+    handle_bot_msg_change,
+    handle_label_change,
+)
 from cAsH_Two import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import handle_pending_edit
 from ediT_dAd import set_edit_state
@@ -39,34 +40,6 @@ from sTick import handle_media_request
 from sTick_cV import handle_merge_keyword
 
 URL_RE = re.compile(r"https?://\S+")
-
-
-async def send_random_reply(message, counter, btn_cycle, user_id: int, chat_id: int):
-    index = await counter.next_index(user_id, len(RANDOM_REPLIES))
-    return await send_with_safe_markup(
-        send_bot_msg,
-        message,
-        f"random_reply_{index}",
-        args=(random.choice(LINK_FAIL_WORDS),),
-        reply_markup=await next_markup(btn_cycle, chat_id),
-    )
-
-
-async def _record_adt_message(adt, mode_key: str, message_id: int) -> None:
-    old_messages = await adt.get_messages(mode_key)
-    old_messages.append(message_id)
-    await adt.save_messages(mode_key, old_messages)
-
-
-async def _reject_unmerged(message, merge, user_id: int) -> bool:
-    if not await merge.has(user_id):
-        return False
-    count = await merge.bump_attempts(user_id)
-    if count == 1:
-        await send_bot_msg(message, "merge_no_video")
-    else:
-        await merge.clear(user_id)
-    return True
 
 
 async def handle_message(
@@ -240,133 +213,5 @@ async def handle_message(
         await send_random_reply(message, counter, btn_cycle, user_id, chat_id)
 
 
-def make_handler(
-    counter,
-    modes,
-    adt,
-    lang,
-    lang_code,
-    btn_cycle,
-    animation,
-    note,
-    default,
-    file_cache,
-    allowed,
-    pending,
-    restrict,
-    clean,
-    merge,
-    labels,
-    admin_media,
-    bot_msgs,
-    admin_ids,
-):
-    async def on_message(message, bot):
-        return await handle_message(
-            message,
-            bot,
-            counter,
-            modes,
-            adt,
-            lang,
-            lang_code,
-            btn_cycle,
-            animation,
-            note,
-            default,
-            file_cache,
-            allowed,
-            pending,
-            restrict,
-            clean,
-            merge,
-            labels,
-            admin_media,
-            bot_msgs,
-            admin_ids,
-        )
-
-    async def on_callback(callback):
-        return await Nookie.handle_callback(
-            callback,
-            modes,
-            adt,
-            lang,
-            lang_code,
-            animation,
-            note,
-            default,
-            allowed,
-            restrict,
-            clean,
-            admin_ids,
-            counter,
-            btn_cycle,
-            file_cache,
-            pending,
-            merge,
-            labels,
-            admin_media,
-            bot_msgs,
-            handle_message,
-        )
-
-    return on_message, on_callback
 
 
-def register(
-    dispatcher,
-    counter,
-    modes,
-    adt,
-    lang,
-    lang_code,
-    btn_cycle,
-    animation,
-    note,
-    default,
-    file_cache,
-    allowed,
-    pending,
-    restrict,
-    clean,
-    merge,
-    labels,
-    admin_media,
-    bot_msgs,
-    admin_ids,
-):
-    handler, callback = make_handler(
-        counter,
-        modes,
-        adt,
-        lang,
-        lang_code,
-        btn_cycle,
-        animation,
-        note,
-        default,
-        file_cache,
-        allowed,
-        pending,
-        restrict,
-        clean,
-        merge,
-        labels,
-        admin_media,
-        bot_msgs,
-        admin_ids,
-    )
-    dispatcher.message.register(
-        handler,
-        F.text
-        | F.document
-        | F.sticker
-        | F.animation
-        | F.video_note
-        | F.voice
-        | F.video
-        | F.audio
-        | F.photo,
-    )
-    dispatcher.callback_query.register(callback)

@@ -7,18 +7,15 @@ from aiogram.types import Message
 
 from FFMpe import to_animation, to_note_trim, to_voice
 from MesSA_Two import download_tg_file, run_ffmpeg_op
-from MesSA_dAd import edit_bot_msg, send_bot_msg
+from MesSA_Two import edit_bot_msg
+from MesSA_dAd import send_bot_msg
 from Reply import LINK_FAIL_WORDS, MODE_ANIMATION, MODE_NOTE, MODE_VOICE
 from TrANs import cleanup, user_dir
 from cAsH import FileIdCache
 from cAsH_Two import get_mode_key, safe_delete
 from cAsH_cV import AnimationSettings, NoteSettings
-from sTick_Two import (
-    _deliver_and_cache,
-    _media_and_kind,
-    _send_cached_direct,
-    _voice_allowed,
-)
+from sTick_Two import _deliver_and_cache, _run_direct_ffmpeg
+from sTick_dAd import _media_and_kind, _send_cached_direct, _voice_allowed
 from sTick_dAd import _MODE_NAMES, _TARGET_NAMES, _source_name
 
 log = logging.getLogger("voicebot")
@@ -80,24 +77,11 @@ async def handle_media_request(
         await download_tg_file(bot, media.file_id, in_path)
         ext = "mp4" if (is_animation or is_note) else "ogg"
         out_path = os.path.join(workdir, f"{base}.{ext}")
-        if is_animation:
-            ok = await run_ffmpeg_op(
-                message, to_animation, in_path, out_path, settings
-            ) and os.path.exists(out_path)
-            fail_key = "link_fail_text"
-            fail_args = (random.choice(LINK_FAIL_WORDS),)
-        elif is_note:
-            ok = await run_ffmpeg_op(
-                message, to_note_trim, in_path, out_path, "0", None, settings
-            )
-            fail_key = "link_fail_text"
-            fail_args = (random.choice(LINK_FAIL_WORDS),)
-        else:
-            ok = await run_ffmpeg_op(
-                message, to_voice, in_path, out_path
-            ) and os.path.exists(out_path)
-            fail_key = "no_audio_msg"
-            fail_args = (source_name,)
+        ok, fail_key, fail_args = await _run_direct_ffmpeg(
+            message, in_path, out_path, is_animation, is_note,
+            settings, source_name, to_animation, to_note_trim, to_voice,
+            run_ffmpeg_op, LINK_FAIL_WORDS
+        )
         if ok:
             edited = await _deliver_and_cache(
                 message,

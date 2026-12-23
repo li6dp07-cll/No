@@ -9,7 +9,9 @@ from aiogram.types import (
 )
 
 from bToN import next_markup, send_with_safe_markup
-from cAsH_Two import ffmpeg_queue
+from MesSA_dAd import render_bot_msg, send_bot_msg
+from cAsH_Two import ffmpeg_queue, safe_delete
+from cAsH_dAd import record_sent_msg
 from cAsH_cV import AnimationSettings, DefaultSettings, NoteSettings
 
 log = logging.getLogger("voicebot")
@@ -134,3 +136,39 @@ async def download_tg_bytes(bot: Bot, file_id: str) -> bytes:
     telegram_file = await bot.get_file(file_id)
     buf = await bot.download_file(telegram_file.file_path)
     return buf.read() if hasattr(buf, "read") else bytes(buf)
+
+
+async def edit_bot_msg(
+    target_message,
+    key: str,
+    *,
+    args: tuple = (),
+    escape_args: bool = True,
+    html_default: bool = False,
+    **kwargs,
+):
+    entry, rendered, parse_mode = render_bot_msg(
+        key, *args, escape_args=escape_args, html_default=html_default
+    )
+    is_text_target = bool(getattr(target_message, "text", None))
+    is_text_new = not entry or entry.get("kind") == "text"
+    if is_text_target and is_text_new:
+        if parse_mode:
+            edited = await target_message.edit_text(
+                rendered, parse_mode=parse_mode, **kwargs
+            )
+        else:
+            edited = await target_message.edit_text(rendered, **kwargs)
+        record_sent_msg(target_message.chat.id, target_message.message_id, key)
+        return edited
+    await safe_delete(target_message)
+    return await send_bot_msg(
+        target_message,
+        key,
+        args=args,
+        use_answer=True,
+        escape_args=escape_args,
+        html_default=html_default,
+        **kwargs,
+    )
+

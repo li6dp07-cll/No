@@ -114,43 +114,52 @@ def render_bot_msg(
     return None, rendered, "HTML" if html_default else None
 
 
-def _send_media_entry(
-    target, entry: dict, caption: str, parse_mode: str | None, use_answer: bool, kwargs: dict
+def _dispatch_media_call(
+    sender_map: dict,
+    entry: dict,
+    caption: str,
+    parse_mode: str | None,
+    kwargs: dict,
 ):
     kind = entry["kind"]
     file_id = entry["file_id"]
-    spoiler = bool(entry.get("spoiler", False))
+    if kind in ("sticker", "video_note"):
+        return sender_map[kind](file_id, **kwargs)
     caption_val = caption or None
     pm_val = parse_mode if caption_val else None
-    if kind == "sticker":
-        fn = target.answer_sticker if use_answer else target.reply_sticker
-        return fn(file_id, **kwargs)
-    if kind == "video_note":
-        fn = target.answer_video_note if use_answer else target.reply_video_note
-        return fn(file_id, **kwargs)
-    if kind == "voice":
-        fn = target.answer_voice if use_answer else target.reply_voice
-        return fn(file_id, caption=caption_val, parse_mode=pm_val, **kwargs)
-    if kind == "audio":
-        fn = target.answer_audio if use_answer else target.reply_audio
-        return fn(file_id, caption=caption_val, parse_mode=pm_val, **kwargs)
-    if kind == "document":
-        fn = target.answer_document if use_answer else target.reply_document
-        return fn(file_id, caption=caption_val, parse_mode=pm_val, **kwargs)
-    if kind == "animation":
-        fn = target.answer_animation if use_answer else target.reply_animation
-        return fn(
-            file_id, caption=caption_val, parse_mode=pm_val, has_spoiler=spoiler, **kwargs
+    if kind in ("voice", "audio", "document"):
+        return sender_map[kind](
+            file_id, caption=caption_val, parse_mode=pm_val, **kwargs
         )
-    if kind == "video":
-        fn = target.answer_video if use_answer else target.reply_video
-        return fn(
-            file_id, caption=caption_val, parse_mode=pm_val, has_spoiler=spoiler, **kwargs
-        )
-    fn = target.answer_photo if use_answer else target.reply_photo
+    spoiler = bool(entry.get("spoiler", False))
+    fn = sender_map.get(kind, sender_map["photo"])
     return fn(
-        file_id, caption=caption_val, parse_mode=pm_val, has_spoiler=spoiler, **kwargs
+        file_id,
+        caption=caption_val,
+        parse_mode=pm_val,
+        has_spoiler=spoiler,
+        **kwargs,
     )
+
+
+def _send_media_entry(
+    target, entry: dict, caption: str, parse_mode: str | None, use_answer: bool, kwargs: dict
+):
+    prefix = "answer" if use_answer else "reply"
+    sender_map = {
+        k: getattr(target, f"{prefix}_{k}")
+        for k in (
+            "sticker",
+            "video_note",
+            "voice",
+            "audio",
+            "document",
+            "animation",
+            "video",
+            "photo",
+        )
+    }
+    return _dispatch_media_call(sender_map, entry, caption, parse_mode, kwargs)
 
 
 async def send_bot_msg(
@@ -181,94 +190,5 @@ async def send_bot_msg(
     return sent
 
 
-async def send_bot_msg_to_chat(
-    bot,
-    chat_id: int,
-    key: str,
-    *,
-    args: tuple = (),
-    escape_args: bool = True,
-    html_default: bool = False,
-    **kwargs,
-):
-    entry, rendered, parse_mode = render_bot_msg(
-        key, *args, escape_args=escape_args, html_default=html_default
-    )
-    if entry and entry.get("kind") != "text":
-        kind = entry["kind"]
-        file_id = entry["file_id"]
-        spoiler = bool(entry.get("spoiler", False))
-        caption_val = rendered or None
-        pm_val = parse_mode if caption_val else None
-        if kind == "sticker":
-            sent = await bot.send_sticker(chat_id, file_id, **kwargs)
-        elif kind == "video_note":
-            sent = await bot.send_video_note(chat_id, file_id, **kwargs)
-        elif kind == "voice":
-            sent = await bot.send_voice(
-                chat_id, file_id, caption=caption_val, parse_mode=pm_val, **kwargs
-            )
-        elif kind == "audio":
-            sent = await bot.send_audio(
-                chat_id, file_id, caption=caption_val, parse_mode=pm_val, **kwargs
-            )
-        elif kind == "document":
-            sent = await bot.send_document(
-                chat_id, file_id, caption=caption_val, parse_mode=pm_val, **kwargs
-            )
-        elif kind == "animation":
-            sent = await bot.send_animation(
-                chat_id, file_id, caption=caption_val, parse_mode=pm_val, has_spoiler=spoiler, **kwargs
-            )
-        elif kind == "video":
-            sent = await bot.send_video(
-                chat_id, file_id, caption=caption_val, parse_mode=pm_val, has_spoiler=spoiler, **kwargs
-            )
-        else:
-            sent = await bot.send_photo(
-                chat_id, file_id, caption=caption_val, parse_mode=pm_val, has_spoiler=spoiler, **kwargs
-            )
-    elif parse_mode:
-        sent = await bot.send_message(
-            chat_id, rendered, parse_mode=parse_mode, **kwargs
-        )
-    else:
-        sent = await bot.send_message(chat_id, rendered, **kwargs)
-    if sent:
-        record_sent_msg(chat_id, sent.message_id, key)
-    return sent
 
 
-async def edit_bot_msg(
-    target_message,
-    key: str,
-    *,
-    args: tuple = (),
-    escape_args: bool = True,
-    html_default: bool = False,
-    **kwargs,
-):
-    entry, rendered, parse_mode = render_bot_msg(
-        key, *args, escape_args=escape_args, html_default=html_default
-    )
-    is_text_target = bool(getattr(target_message, "text", None))
-    is_text_new = not entry or entry.get("kind") == "text"
-    if is_text_target and is_text_new:
-        if parse_mode:
-            edited = await target_message.edit_text(
-                rendered, parse_mode=parse_mode, **kwargs
-            )
-        else:
-            edited = await target_message.edit_text(rendered, **kwargs)
-        record_sent_msg(target_message.chat.id, target_message.message_id, key)
-        return edited
-    await safe_delete(target_message)
-    return await send_bot_msg(
-        target_message,
-        key,
-        args=args,
-        use_answer=True,
-        escape_args=escape_args,
-        html_default=html_default,
-        **kwargs,
-    )

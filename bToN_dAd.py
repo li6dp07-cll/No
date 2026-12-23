@@ -34,7 +34,7 @@ from Reply import (
 )
 
 BUTTON_STYLES = ("primary", "success", "danger")
-EMPTY_EMOJI_TEXT = "️"
+EMPTY_EMOJI_TEXT = "\ufe0f"
 _EMOJI_VARIATION_SELECTORS = (0x200D, 0xFE0F, 0x20E3)
 
 LABEL_KEYS = {
@@ -164,38 +164,6 @@ def _format_label_html(
     return f"{tag} {escaped_text}" if escaped_text else tag
 
 
-def _find_key(query_text: str, query_emoji: str | None = None) -> str | None:
-    visible_query = _visible_text(query_text)
-    empty_query = not visible_query
-    if not visible_query and not query_emoji:
-        if query_text == EMPTY_EMOJI_TEXT:
-            for key in LABEL_KEYS:
-                cur_text, cur_emoji, _ = _entry(key)
-                if cur_emoji is None and cur_text == EMPTY_EMOJI_TEXT:
-                    return key
-        return None
-    if query_emoji:
-        for key in LABEL_KEYS:
-            cur_text, cur_emoji, _ = _entry(key)
-            if cur_emoji == query_emoji and _visible_text(cur_text) == visible_query:
-                return key
-        if empty_query:
-            for key in LABEL_KEYS:
-                if _entry(key)[1] == query_emoji:
-                    return key
-        return None
-    if visible_query in LABEL_KEYS:
-        return visible_query
-    for key in LABEL_KEYS:
-        cur_text, cur_emoji, _ = _entry(key)
-        if cur_emoji is None and _visible_text(cur_text) == visible_query:
-            return key
-    for key, default_val in LABEL_KEYS.items():
-        if _visible_text(_entry(key)[0]) == visible_query:
-            return key
-        if _visible_text(default_val) == visible_query:
-            return key
-    return None
 
 
 async def load_labels(labels) -> None:
@@ -210,14 +178,3 @@ async def load_labels(labels) -> None:
             )
 
 
-def export_labels_payload() -> dict:
-    payload = {}
-    for key, default_val in LABEL_KEYS.items():
-        text, emoji, fallback = _LABELS.get(key, (default_val, None, None))
-        if text != default_val or emoji is not None:
-            payload[key] = {
-                "text": text,
-                "emoji": emoji or "",
-                "fallback": fallback or "",
-            }
-    return payload

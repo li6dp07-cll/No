@@ -1,5 +1,6 @@
 from aiogram import Bot
 from aiogram.types import (
+    FSInputFile,
     InputMediaAnimation,
     InputMediaAudio,
     InputMediaDocument,
@@ -74,3 +75,15 @@ async def set_edit_state(message: Message, bot: Bot) -> None:
         "msg": message.reply_to_message,
         "prompt": reply_message,
     }
+
+
+def _reply_cached(message: Message, media_type: str, file_id: str, markup=None):
+    return _REPLIERS[media_type](message, file_id, markup)
+
+
+def _send_file(message: Message, media_type: str, path: str, markup=None):
+    return _reply_cached(message, media_type, FSInputFile(path), markup)
+
+
+def _file_id_of(sent, media_type: str) -> str:
+    return getattr(sent, _FILE_ID_KEYS[media_type]).file_id

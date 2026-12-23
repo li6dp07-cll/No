@@ -5,8 +5,9 @@ import sys
 
 from aiogram import Bot, Dispatcher
 
-import Nookie_Two
-from MesSA_dAd import load_bot_msgs, send_bot_msg_to_chat
+import Nookie_cV
+from MesSA_cV import send_bot_msg_to_chat
+from MesSA_dAd import load_bot_msgs
 from bToN import (
     build_buttons,
     build_markup,
@@ -16,29 +17,30 @@ from bToN import (
 )
 from bToN_dAd import load_labels
 from cAsH import (
-    build_btn_cycle,
     build_clean,
-    build_counter,
     build_file_cache,
-    build_lang,
-    build_lang_code,
     build_modes,
     build_pending,
     build_restrict,
 )
-from cAsH_Two import build_storage
-from cAsH_cV import (
+from cAsH_Two import (
+    build_btn_cycle,
+    build_counter,
+    build_lang,
+    build_lang_code,
+    build_storage,
+)
+
+from cAsH_dAd import (
+    build_admin_media,
     build_adt,
     build_allowed,
     build_animation,
+    build_bot_msgs,
     build_default,
+    build_labels,
     build_merge,
     build_note,
-)
-from cAsH_dAd import (
-    build_admin_media,
-    build_bot_msgs,
-    build_labels,
     load_admin_media,
 )
 
@@ -81,7 +83,7 @@ async def main() -> None:
     await load_admin_media(admin_media)
     await load_bot_msgs(bot_msgs)
     await load_first_id_name(bot)
-    Nookie_Two.register(
+    Nookie_cV.register(
         dispatcher,
         build_counter(REDIS_URL),
         build_modes(REDIS_URL),

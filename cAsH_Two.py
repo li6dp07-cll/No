@@ -156,3 +156,60 @@ def _build(cls, url: str | None):
 
 queue = ChatQueue()
 ffmpeg_queue = FFmpegQueue()
+
+
+class LangStorage(FlagStorage):
+    prefix = "lang"
+
+    async def get(self, mode_key: str) -> bool:
+        return await self._get_flag(mode_key)
+
+    async def set(self, mode_key: str, active: bool) -> None:
+        await self._set_flag(mode_key, active)
+
+
+class LangCodeStorage(StorageBase):
+    async def get(self, mode_key: str) -> str:
+        return await self._get(CACHE_PREFIX + f"lang_code:{mode_key}") or "en"
+
+    async def set(self, mode_key: str, code: str) -> None:
+        await self._set(CACHE_PREFIX + f"lang_code:{mode_key}", code)
+
+
+class ReplyCounter(StorageBase):
+    async def next_index(self, user_id: int, size: int) -> int:
+        key = CACHE_PREFIX + f"reply:{user_id}"
+        value = await self._get(key)
+        index = int(value) if value else 0
+        await self._set(key, str((index + 1) % size))
+        return index
+
+
+class ButtonCycleStorage(StorageBase):
+    async def get_index(self, chat_id: int) -> int:
+        value = await self._get(CACHE_PREFIX + f"btn_cycle:{chat_id}")
+        return int(value) if value else 0
+
+    async def advance(self, chat_id: int, total: int) -> int:
+        index = await self.get_index(chat_id)
+        await self._set(
+            CACHE_PREFIX + f"btn_cycle:{chat_id}", str((index + 1) % total)
+        )
+        return index
+
+
+def build_counter(url: str | None) -> ReplyCounter:
+    return _build(ReplyCounter, url)
+
+
+def build_lang(url: str | None) -> LangStorage:
+    return _build(LangStorage, url)
+
+
+def build_lang_code(url: str | None) -> LangCodeStorage:
+    return _build(LangCodeStorage, url)
+
+
+def build_btn_cycle(url: str | None) -> ButtonCycleStorage:
+    return _build(ButtonCycleStorage, url)
+

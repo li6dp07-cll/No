@@ -5,7 +5,9 @@ from aiogram.types import Message
 
 from MesSA import process_entry
 from MesSA_Two import check_is_admin
-from MesSA_dAd import edit_bot_msg, send_bot_msg
+from MesSA_dAd import _dispatch_media_call, render_bot_msg, send_bot_msg
+from MesSA_Two import edit_bot_msg
+from cAsH_dAd import record_sent_msg
 from Reply import LINK_FAIL_WORDS
 from TrANs_cV import fix_format, has_formatting_chars
 from TrANs_dAd import process_translation
@@ -122,3 +124,45 @@ async def handle_translation_logic(text, mode_key, lang_code) -> str | None:
         if fixed_text:
             return fixed_text
     return None
+
+
+async def send_bot_msg_to_chat(
+    bot,
+    chat_id: int,
+    key: str,
+    *,
+    args: tuple = (),
+    escape_args: bool = True,
+    html_default: bool = False,
+    **kwargs,
+):
+    entry, rendered, parse_mode = render_bot_msg(
+        key, *args, escape_args=escape_args, html_default=html_default
+    )
+    if entry and entry.get("kind") != "text":
+        sender_map = {
+            k: (lambda fid, _fn=getattr(bot, f"send_{k}"), **kw: _fn(chat_id, fid, **kw))
+            for k in (
+                "sticker",
+                "video_note",
+                "voice",
+                "audio",
+                "document",
+                "animation",
+                "video",
+                "photo",
+            )
+        }
+        sent = await _dispatch_media_call(
+            sender_map, entry, rendered, parse_mode, kwargs
+        )
+    elif parse_mode:
+        sent = await bot.send_message(
+            chat_id, rendered, parse_mode=parse_mode, **kwargs
+        )
+    else:
+        sent = await bot.send_message(chat_id, rendered, **kwargs)
+    if sent:
+        record_sent_msg(chat_id, sent.message_id, key)
+    return sent
+

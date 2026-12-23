@@ -1,5 +1,16 @@
-from MesSA_dAd import edit_bot_msg, send_bot_msg
-from Reply import MODE_ANIMATION, MODE_DEFAULT, MODE_NOTE
+from aiogram import F
+import random
+
+from MesSA_Two import edit_bot_msg
+from MesSA_dAd import send_bot_msg
+from Reply import (
+    LINK_FAIL_WORDS,
+    MODE_ANIMATION,
+    MODE_DEFAULT,
+    MODE_NOTE,
+    RANDOM_REPLIES,
+)
+from bToN import next_markup, send_with_safe_markup
 from bToN_Two import build_default_markup, build_lang_markup, build_mode_markup
 from bToN_cV import (
     build_animation_dimensions_markup,
@@ -7,6 +18,7 @@ from bToN_cV import (
     build_note_dimensions_markup,
     build_note_markup,
 )
+from Nookie import make_handler
 from cAsH_dAd import get_admin_media
 
 _FEATURE_BUILDERS = {
@@ -17,6 +29,21 @@ _FEATURE_BUILDERS = {
     ),
     "note": (build_note_markup, build_note_dimensions_markup, MODE_NOTE),
 }
+
+
+async def send_random_reply(message, counter, btn_cycle, user_id: int, chat_id: int):
+    index = await counter.next_index(user_id, len(RANDOM_REPLIES))
+    return await send_with_safe_markup(
+        send_bot_msg,
+        message,
+        f"random_reply_{index}",
+        args=(random.choice(LINK_FAIL_WORDS),),
+        reply_markup=await next_markup(btn_cycle, chat_id),
+    )
+
+
+
+
 
 
 async def _open_section(
@@ -90,213 +117,6 @@ async def mode_markup(
     )
 
 
-async def _toggle_mode(modes, field: str, mode_key: str) -> str:
-    current_mode = await modes.get(mode_key)
-    if current_mode == field:
-        previous = await modes.get_previous(mode_key)
-        new_mode = previous if previous and previous != field else "default"
-        if new_mode == field:
-            new_mode = "voice"
-        await modes.set_previous(mode_key, field)
-    else:
-        await modes.set_previous(mode_key, current_mode)
-        new_mode = field
-    await modes.set(mode_key, new_mode)
-    return new_mode
-
-
-async def _handle_toggle_state(
-    callback,
-    field,
-    owner_id,
-    mode_key,
-    modes,
-    lang,
-    lang_code,
-    animation,
-    note,
-    default,
-):
-    if field == "lang":
-        new_lang = not await lang.get(mode_key)
-        await lang.set(mode_key, new_lang)
-        current_code = await lang_code.get(mode_key)
-        await callback.message.edit_reply_markup(
-            reply_markup=build_lang_markup(new_lang, current_code, owner_id, mode_key)
-        )
-        return
-    state_builders = {
-        "animation": (animation, build_animation_markup),
-        "note": (note, build_note_markup),
-        "default": (default, build_default_markup),
-    }
-    if field in state_builders:
-        store, builder = state_builders[field]
-        await _toggle_mode(modes, field, mode_key)
-        settings = await store.get(mode_key)
-        await callback.message.edit_reply_markup(
-            reply_markup=builder(
-                settings,
-                owner_id,
-                mode_key,
-                await modes.get(mode_key) == field,
-            )
-        )
-
-
-async def _handle_feature_menu(
-    callback, action, field, owner_id, mode_key, modes, animation, note
-):
-    prefix = "animation" if action.startswith("animation") else "note"
-    store = animation if prefix == "animation" else note
-    menu_builder, _, title = _FEATURE_BUILDERS[prefix]
-    if action.endswith("_menu"):
-        settings = await store.get(mode_key)
-        active = await modes.get(mode_key) == prefix
-        await update_admin_menu(
-            callback.message,
-            "feature_msg",
-            menu_builder(settings, owner_id, mode_key, active),
-            args=(title,),
-        )
-        return
-    settings = await store.get(mode_key)
-    if field == "landscape":
-        settings["landscape"] = not settings["landscape"]
-        if settings["landscape"]:
-            settings["portrait"] = False
-    elif field == "portrait":
-        settings["portrait"] = not settings["portrait"]
-        if settings["portrait"]:
-            settings["landscape"] = False
-    elif field == "double_rotate":
-        settings["double_rotate"] = not settings.get("double_rotate", False)
-    elif field == "flip":
-        settings["flip_left"] = not settings["flip_left"]
-    await store.set(mode_key, settings)
-    active = await modes.get(mode_key) == prefix
-    await callback.message.edit_reply_markup(
-        reply_markup=menu_builder(settings, owner_id, mode_key, active)
-    )
-
-
-async def _toggle_crop_pos(store, mode_key: str, field: str) -> dict:
-    settings = await store.get(mode_key)
-    current = settings.get("crop_pos", "center")
-    settings["crop_pos"] = "center" if current == field else field
-    await store.set(mode_key, settings)
-    return settings
-
-
-async def _handle_crop_pos(
-    callback, field, owner_id, mode_key, modes, note
-):
-    settings = await _toggle_crop_pos(note, mode_key, field)
-    active = await modes.get(mode_key) == "note"
-    await callback.message.edit_reply_markup(
-        reply_markup=build_note_markup(settings, owner_id, mode_key, active)
-    )
-
-
-async def _toggle_note_flag(callback, owner_id, mode_key, modes, note, key: str):
-    settings = await note.get(mode_key)
-    settings[key] = not settings.get(key, False)
-    await note.set(mode_key, settings)
-    active = await modes.get(mode_key) == "note"
-    await callback.message.edit_reply_markup(
-        reply_markup=build_note_markup(settings, owner_id, mode_key, active)
-    )
-
-
-async def _handle_crop_alt(callback, owner_id, mode_key, modes, note):
-    await _toggle_note_flag(callback, owner_id, mode_key, modes, note, "crop_alt")
-
-
-async def _handle_note_mute(callback, owner_id, mode_key, modes, note):
-    await _toggle_note_flag(callback, owner_id, mode_key, modes, note, "mute_audio")
-
-
-async def _handle_animation_crop(
-    callback, field, owner_id, mode_key, animation
-):
-    settings = await _toggle_crop_pos(animation, mode_key, field)
-    await callback.message.edit_reply_markup(
-        reply_markup=build_animation_dimensions_markup(settings, owner_id, mode_key)
-    )
-
-
-async def _handle_dimensions(
-    callback, action, field, owner_id, mode_key, animation, note
-):
-    prefix = "animation" if action.startswith("animation") else "note"
-    store = animation if prefix == "animation" else note
-    _, dims_builder, _ = _FEATURE_BUILDERS[prefix]
-    settings = await store.get(mode_key)
-    if action.endswith("_dim_ratio"):
-        ratio = field.replace("_", ":")
-        settings["crop_ratio"] = (
-            "none" if settings.get("crop_ratio") == ratio else ratio
-        )
-        await store.set(mode_key, settings)
-    await callback.message.edit_reply_markup(
-        reply_markup=dims_builder(settings, owner_id, mode_key)
-    )
-
-
-async def _handle_flag_toggle(
-    callback,
-    owner_id,
-    mode_key,
-    modes,
-    lang,
-    restrict,
-    clean,
-    is_private: bool,
-    getter,
-    setter,
-):
-    await setter(mode_key, not await getter(mode_key))
-    await callback.message.edit_reply_markup(
-        reply_markup=await mode_markup(
-            modes, lang, restrict, clean, owner_id, mode_key, is_private
-        )
-    )
-
-
-async def _handle_restrict_toggle(
-    callback, owner_id, mode_key, modes, lang, restrict, clean
-):
-    await _handle_flag_toggle(
-        callback,
-        owner_id,
-        mode_key,
-        modes,
-        lang,
-        restrict,
-        clean,
-        False,
-        restrict.is_restricted,
-        restrict.set_restricted,
-    )
-
-
-async def _handle_clean_toggle(
-    callback, owner_id, mode_key, modes, lang, restrict, clean, is_private
-):
-    await _handle_flag_toggle(
-        callback,
-        owner_id,
-        mode_key,
-        modes,
-        lang,
-        restrict,
-        clean,
-        is_private,
-        clean.is_clean,
-        clean.set_clean,
-    )
-
-
 async def send_admin_menu(message, msg_key: str, markup):
     kind, file_id, spoiler = get_admin_media()
     if kind == "custom_emoji" and file_id:
@@ -351,3 +171,62 @@ async def send_owner_mode_menu(
         show_backup,
     )
     return await send_admin_menu(message, "mode_msg", markup)
+
+
+def register(
+    dispatcher,
+    counter,
+    modes,
+    adt,
+    lang,
+    lang_code,
+    btn_cycle,
+    animation,
+    note,
+    default,
+    file_cache,
+    allowed,
+    pending,
+    restrict,
+    clean,
+    merge,
+    labels,
+    admin_media,
+    bot_msgs,
+    admin_ids,
+):
+    handler, callback = make_handler(
+        counter,
+        modes,
+        adt,
+        lang,
+        lang_code,
+        btn_cycle,
+        animation,
+        note,
+        default,
+        file_cache,
+        allowed,
+        pending,
+        restrict,
+        clean,
+        merge,
+        labels,
+        admin_media,
+        bot_msgs,
+        admin_ids,
+    )
+    dispatcher.message.register(
+        handler,
+        F.text
+        | F.document
+        | F.sticker
+        | F.animation
+        | F.video_note
+        | F.voice
+        | F.video
+        | F.audio
+        | F.photo,
+    )
+    dispatcher.callback_query.register(callback)
+

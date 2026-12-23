@@ -190,44 +190,17 @@ class MergeStorage(StorageBase):
         await self._del(CACHE_PREFIX + f"merge_attempts:{user_id}")
 
 
-class AdtStorage(StorageBase):
-    async def get_messages(self, mode_key: str) -> list[int]:
-        value = await self._get(CACHE_PREFIX + f"adt:{mode_key}")
-        return [int(item) for item in value.split(",") if item] if value else []
-
-    async def save_messages(self, mode_key: str, message_ids: list[int]) -> None:
-        await self._set(
-            CACHE_PREFIX + f"adt:{mode_key}", ",".join(map(str, message_ids))
-        )
 
 
-class AllowedStorage(StorageBase):
-    async def is_allowed(self, target_id: int) -> bool:
-        return await self._get(CACHE_PREFIX + f"allow:{target_id}") == "1"
-
-    async def allow(self, target_id: int) -> None:
-        await self._set(CACHE_PREFIX + f"allow:{target_id}", "1")
 
 
-def build_animation(url: str | None) -> AnimationSettings:
-    return _build(AnimationSettings, url)
 
 
-def build_note(url: str | None) -> NoteSettings:
-    return _build(NoteSettings, url)
 
 
-def build_default(url: str | None) -> DefaultSettings:
-    return _build(DefaultSettings, url)
 
 
-def build_merge(url: str | None) -> MergeStorage:
-    return _build(MergeStorage, url)
 
 
-def build_adt(url: str | None) -> AdtStorage:
-    return _build(AdtStorage, url)
 
 
-def build_allowed(url: str | None) -> AllowedStorage:
-    return _build(AllowedStorage, url)
