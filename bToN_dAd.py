@@ -148,10 +148,10 @@ def _extract_custom_emoji(
 
 def _visible_text(text: str | None) -> str:
     raw = (text or "").strip(EMPTY_EMOJI_TEXT).strip()
-    if not _has_standard_emoji(raw):
-        return raw
+    if not raw:
+        return ""
     stripped = _strip_standard_emoji(raw).strip()
-    return stripped or EMPTY_EMOJI_TEXT
+    return stripped or raw
 
 
 def _format_label_html(
@@ -168,18 +168,14 @@ def _format_label_html(
 
 def _find_key(query_text: str, query_emoji: str | None = None) -> str | None:
     visible_query = _visible_text(query_text)
-    empty_query = visible_query == EMPTY_EMOJI_TEXT or not visible_query
-    if empty_query and not query_emoji:
+    if not visible_query and not query_emoji:
         return None
+    empty_query = not visible_query
     if query_emoji:
-        matches = [
-            key
-            for key in LABEL_KEYS
-            if _entry(key)[1] == query_emoji
-            and _visible_text(_entry(key)[0]) == visible_query
-        ]
-        if matches:
-            return matches[0]
+        for key in LABEL_KEYS:
+            cur_text, cur_emoji, _ = _entry(key)
+            if cur_emoji == query_emoji and _visible_text(cur_text) == visible_query:
+                return key
         if empty_query:
             for key in LABEL_KEYS:
                 if _entry(key)[1] == query_emoji:
