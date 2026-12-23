@@ -1,0 +1,158 @@
+import asyncio
+import hashlib
+import time
+
+import redis.asyncio as aioredis
+from aiogram.fsm.storage.redis import RedisStorage
+from aiogram.types import Message
+
+MAX_CONCURRENT = 2
+MAX_WAITING = 3
+CACHE_PREFIX = "voice:"
+FILE_ID_TTL = None
+PENDING_MESSAGES: dict[int, object] = {}
+
+
+async def safe_delete(message: Message) -> None:
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
+
+def get_mode_key(message: Message) -> tuple[int, int, str]:
+    chat_id = message.chat.id
+    user_id = message.from_user.id if message.from_user else 0
+    return chat_id, user_id, str(chat_id)
+
+
+def _hash_key(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+class ChatQueue:
+    def __init__(self) -> None:
+        self._sems: dict[int, asyncio.Semaphore] = {}
+        self._waiting: dict[int, int] = {}
+        self._locks: dict[int, asyncio.Lock] = {}
+
+    def _lock(self, chat_id: int) -> asyncio.Lock:
+        if chat_id not in self._locks:
+            self._locks[chat_id] = asyncio.Lock()
+        return self._locks[chat_id]
+
+    def _sem(self, chat_id: int) -> asyncio.Semaphore:
+        if chat_id not in self._sems:
+            self._sems[chat_id] = asyncio.Semaphore(MAX_CONCURRENT)
+        return self._sems[chat_id]
+
+    async def acquire(self, chat_id: int) -> tuple[bool, bool]:
+        sem = self._sem(chat_id)
+        if sem.locked():
+            async with self._lock(chat_id):
+                if self._waiting.get(chat_id, 0) >= MAX_WAITING:
+                    return False, False
+                self._waiting[chat_id] = self._waiting.get(chat_id, 0) + 1
+            try:
+                await sem.acquire()
+            except asyncio.CancelledError:
+                async with self._lock(chat_id):
+                    self._waiting[chat_id] = max(0, self._waiting[chat_id] - 1)
+                raise
+            async with self._lock(chat_id):
+                self._waiting[chat_id] = max(0, self._waiting[chat_id] - 1)
+            return True, True
+        await sem.acquire()
+        return True, False
+
+    def release(self, chat_id: int) -> None:
+        self._sem(chat_id).release()
+
+
+class FFmpegQueue:
+    def __init__(self) -> None:
+        self._locks: dict[tuple, asyncio.Lock] = {}
+
+    def _lock(self, key: tuple) -> asyncio.Lock:
+        if key not in self._locks:
+            self._locks[key] = asyncio.Lock()
+        return self._locks[key]
+
+    async def acquire(self, key: tuple) -> None:
+        await self._lock(key).acquire()
+
+    def release(self, key: tuple) -> None:
+        lock = self._locks.get(key)
+        if lock and lock.locked():
+            lock.release()
+
+
+class StorageBase:
+    def __init__(self, client: aioredis.Redis | None) -> None:
+        self._client = client
+        self._memory: dict[str, tuple[str, float | None]] = {}
+
+    async def _get(self, key: str) -> str | None:
+        if self._client:
+            value = await self._client.get(key)
+            return value.decode() if value else None
+        entry = self._memory.get(key)
+        if not entry:
+            return None
+        value, expires = entry
+        if expires is not None and time.monotonic() > expires:
+            self._memory.pop(key, None)
+            return None
+        return value
+
+    async def _set(self, key: str, value: str, ttl: int | None = None) -> None:
+        if self._client:
+            if ttl:
+                await self._client.set(key, value, ex=ttl)
+            else:
+                await self._client.set(key, value)
+        else:
+            expires = time.monotonic() + ttl if ttl else None
+            self._memory[key] = (value, expires)
+
+    async def _del(self, key: str) -> None:
+        if self._client:
+            await self._client.delete(key)
+        else:
+            self._memory.pop(key, None)
+
+
+class FlagStorage(StorageBase):
+    prefix = ""
+
+    async def _get_flag(self, mode_key: str) -> bool:
+        return await self._get(CACHE_PREFIX + f"{self.prefix}:{mode_key}") == "1"
+
+    async def _set_flag(self, mode_key: str, active: bool) -> None:
+        await self._set(
+            CACHE_PREFIX + f"{self.prefix}:{mode_key}", "1" if active else "0"
+        )
+
+
+def _redis_client(url: str | None) -> aioredis.Redis | None:
+    if not url:
+        return None
+    return aioredis.from_url(url, health_check_interval=48, socket_keepalive=True)
+
+
+def build_storage(url: str | None) -> RedisStorage | None:
+    return (
+        RedisStorage.from_url(
+            url, health_check_interval=48, socket_keepalive=True
+        )
+        if url
+        else None
+    )
+
+
+def _build(cls, url: str | None):
+    return cls(_redis_client(url))
+
+
+queue = ChatQueue()
+ffmpeg_queue = FFmpegQueue()

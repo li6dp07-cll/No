@@ -1,0 +1,4 @@
+aiogram
+yt-dlp
+freetrans-py
+Redis
