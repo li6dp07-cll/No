@@ -141,8 +141,6 @@ def _extract_custom_emoji(
     stripped = text.strip()
     if not stripped:
         return None
-    if _has_standard_emoji(stripped) and not _strip_standard_emoji(stripped).strip():
-        return EMPTY_EMOJI_TEXT, None, None
     return stripped, None, None
 
 
