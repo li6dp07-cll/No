@@ -5,7 +5,6 @@ from MesSA_Two import edit_bot_msg
 from MesSA_cV import send_bot_msg_to_chat
 from MesSA_dAd import render_bot_msg
 from Reply import INTRUDER_ALLOW, INTRUDER_DENY, INTRUDER_PRIVATE_WORDS
-from Scoby_Two import handle_callback
 from bToN import build_intruder_done_markup, build_intruder_markup
 from cAsH_Two import PENDING_MESSAGES
 
@@ -181,6 +180,7 @@ def make_handler(
     admin_ids,
 ):
     from Nookie_Two import handle_message
+    from Scoby_Two import handle_callback
     async def on_message(message, bot):
         return await handle_message(
             message,
