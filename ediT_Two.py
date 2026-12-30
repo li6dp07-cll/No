@@ -5,7 +5,7 @@ from aiogram.types import FSInputFile, InputMediaAudio, Message
 from FFMpe import _trim, _trim_reencode, _trim_voice_reencode
 from MesSA_Two import download_tg_file, run_ffmpeg_op
 from MesSA_Two import edit_bot_msg
-from bToN import next_markup, send_with_safe_markup
+from bToN import send_with_safe_markup
 from cAsH_Two import safe_delete
 from ediT_dAd import _EDIT_MEDIA_BUILDERS, _FORCED_EXT, _file_id_of, _reply_cached, _send_file
 
@@ -70,7 +70,7 @@ async def _run_edit_and_send(
     if not success:
         await edit_bot_msg(prompt_message, "edit_fail_msg", args=fail_args)
         return True
-    markup = await next_markup(btn_cycle, message.chat.id)
+    markup = None
     edited = False
     if media_type in _EDIT_MEDIA_BUILDERS:
         filename = None

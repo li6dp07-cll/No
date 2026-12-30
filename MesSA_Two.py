@@ -8,7 +8,7 @@ from aiogram.types import (
     Message,
 )
 
-from bToN import next_markup, send_with_safe_markup
+from bToN import send_with_safe_markup
 from MesSA_dAd import render_bot_msg, send_bot_msg
 from cAsH_Two import ffmpeg_queue, safe_delete
 from cAsH_dAd import record_sent_msg
@@ -73,7 +73,7 @@ async def send_cached(
     chat_id: int = 0,
 ) -> bool:
     try:
-        markup = await next_markup(btn_cycle, chat_id) if btn_cycle else None
+        markup = None
         if mode == "voice":
             sender = message.answer_voice if use_answer else message.reply_voice
             await send_with_safe_markup(sender, file_id, reply_markup=markup)

@@ -1,5 +1,5 @@
 from aiogram.types import FSInputFile, InputMediaAnimation
-from bToN import next_markup, send_with_safe_markup
+from bToN import send_with_safe_markup
 from Reply import (
     MEDIA_ANIMATION,
     MEDIA_AUDIO,
@@ -75,7 +75,7 @@ def _voice_allowed(reply, media) -> bool:
 
 
 async def _send_cached_direct(message, text: str, cached: str, btn_cycle, chat_id: int):
-    markup = await next_markup(btn_cycle, chat_id)
+    markup = None
     if text == MODE_VOICE:
         await send_with_safe_markup(message.reply_voice, cached, reply_markup=markup)
     else:

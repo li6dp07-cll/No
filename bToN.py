@@ -4,7 +4,7 @@ import os
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from bToN_dAd import BUTTON_STYLES, EMPTY_EMOJI_TEXT, LABEL_KEYS, _LABELS, _entry, _visible_text, emoji_id, label
+from bToN_dAd import BUTTON_STYLES, LABEL_KEYS, _LABELS, _entry, _visible_text, emoji_id, label
 
 log = logging.getLogger("voicebot")
 _FIRST_ID_NAME: str | None = None
@@ -139,18 +139,13 @@ def build_intruder_markup(
 def build_intruder_done_markup(
     user_id: int, text: str | None = None
 ) -> InlineKeyboardMarkup:
-    return build_markup(text or EMPTY_EMOJI_TEXT, user_id, "primary")
+    return build_markup(text or str(user_id), user_id, "primary")
 
 
 def _find_key(query_text: str, query_emoji: str | None = None) -> str | None:
     visible_query = _visible_text(query_text)
     empty_query = not visible_query
     if not visible_query and not query_emoji:
-        if query_text == EMPTY_EMOJI_TEXT:
-            for key in LABEL_KEYS:
-                cur_text, cur_emoji, _ = _entry(key)
-                if cur_emoji is None and cur_text == EMPTY_EMOJI_TEXT:
-                    return key
         return None
     if query_emoji:
         for key in LABEL_KEYS:

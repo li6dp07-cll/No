@@ -11,7 +11,7 @@ from FFMpe import to_animation, to_note_trim, to_voice
 from MesSA_Two import _settings_for, run_ffmpeg_op, send_cached
 from TrANs import cleanup, user_dir
 from TrANs_Two import make_name
-from bToN import next_markup, send_with_safe_markup
+from bToN import send_with_safe_markup
 from cAsH_Two import get_mode_key, safe_delete
 from yTdLp import download, download_audio, download_merge
 
@@ -72,13 +72,10 @@ async def process_entry(
             if await run_ffmpeg_op(
                 message, to_voice, in_path, out_path
             ) and os.path.exists(out_path):
-                markup = await next_markup(btn_cycle, chat_id)
                 sender = (
                     message.answer_voice if use_answer else message.reply_voice
                 )
-                sent = await send_with_safe_markup(
-                    sender, FSInputFile(out_path), reply_markup=markup
-                )
+                sent = await sender(FSInputFile(out_path))
                 if sent and sent.voice:
                     await file_cache.set(entry_url, mode, sent.voice.file_id, None)
                 return True, False, False
@@ -89,15 +86,12 @@ async def process_entry(
             if await run_ffmpeg_op(
                 message, to_note_trim, in_path, out_path, "0", None, cache_settings
             ):
-                markup = await next_markup(btn_cycle, chat_id)
                 sender = (
                     message.answer_video_note
                     if use_answer
                     else message.reply_video_note
                 )
-                sent = await send_with_safe_markup(
-                    sender, FSInputFile(out_path), reply_markup=markup
-                )
+                sent = await sender(FSInputFile(out_path))
                 if sent and sent.video_note:
                     await file_cache.set(
                         entry_url, mode, sent.video_note.file_id, cache_settings
@@ -110,13 +104,12 @@ async def process_entry(
             if await run_ffmpeg_op(
                 message, to_animation, in_path, out_path, cache_settings
             ) and os.path.exists(out_path):
-                markup = await next_markup(btn_cycle, chat_id)
                 file_obj = FSInputFile(out_path)
                 sent = await _send_status_media(
                     status,
                     message,
                     InputMediaAnimation(media=file_obj),
-                    markup,
+                    None,
                     use_answer,
                     message.answer_animation if use_answer else message.reply_animation,
                     file_obj,
@@ -132,13 +125,12 @@ async def process_entry(
             return False, False, False
         fallback = str(entry.get("id") or temp_id)
         if cache_settings.get("send_as", "document") == "video":
-            markup = await next_markup(btn_cycle, chat_id)
             file_obj = FSInputFile(in_path)
             sent = await _send_status_media(
                 status,
                 message,
                 InputMediaVideo(media=file_obj),
-                markup,
+                None,
                 use_answer,
                 message.answer_video if use_answer else message.reply_video,
                 file_obj,
@@ -150,7 +142,6 @@ async def process_entry(
         else:
             ext = os.path.splitext(in_path)[1]
             filename = f"{make_name(info, fallback)}{ext}"
-            markup = await next_markup(btn_cycle, chat_id)
             file_obj = FSInputFile(in_path, filename=filename)
             sent = await _send_status_media(
                 status,
@@ -159,7 +150,7 @@ async def process_entry(
                     media=file_obj,
                     disable_content_type_detection=True,
                 ),
-                markup,
+                None,
                 use_answer,
                 message.answer_document if use_answer else message.reply_document,
                 file_obj,

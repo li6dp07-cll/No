@@ -1,7 +1,7 @@
 from aiogram.types import FSInputFile, InputMediaAnimation
 
 from Reply import MODE_VOICE
-from bToN import next_markup, send_with_safe_markup
+from bToN import send_with_safe_markup
 from cAsH_Two import safe_delete
 
 
@@ -24,7 +24,7 @@ async def _deliver_and_cache(
     btn_cycle,
     chat_id: int,
 ) -> bool:
-    markup = await next_markup(btn_cycle, chat_id)
+    markup = None
     if mode_name == "animation":
         if getattr(wait_message, "text", None):
             sent = await send_with_safe_markup(

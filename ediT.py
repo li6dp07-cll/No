@@ -5,7 +5,6 @@ from aiogram.types import Message
 
 from MesSA_Two import edit_bot_msg
 from TrANs import cleanup, user_dir
-from bToN import next_markup
 from cAsH import FileIdCache
 from cAsH_Two import safe_delete
 from cAsH_dAd import EDIT_STATE
@@ -43,7 +42,7 @@ async def handle_pending_edit(
     cached = await file_cache.get_by_source(file_id, action, detail)
     if cached:
         try:
-            markup = await next_markup(btn_cycle, chat_id)
+            markup = None
             if media_type in _EDIT_MEDIA_BUILDERS:
                 await _edit_prompt_media(
                     prompt_message, media_type, cached, markup, media_message

@@ -10,7 +10,7 @@ from MesSA_Two import download_tg_file, run_ffmpeg_op
 from MesSA_dAd import send_bot_msg
 from Reply import MEDIA_AUDIO, MEDIA_AUDIO_FILE, MERGE_APPLY, MERGE_KEYWORD
 from TrANs import cleanup, user_dir
-from bToN import next_markup, send_with_safe_markup
+from bToN import send_with_safe_markup
 from bToN_Two import build_merge_shortest_markup
 from cAsH import FileIdCache
 from cAsH_Two import get_mode_key
@@ -80,7 +80,7 @@ async def handle_merge_keyword(
                 shortest,
             )
             if success and os.path.exists(out_path):
-                markup = await next_markup(btn_cycle, chat_id)
+                markup = None
                 sent = await send_with_safe_markup(
                     message.reply_video_note,
                     FSInputFile(out_path),

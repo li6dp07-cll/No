@@ -34,7 +34,6 @@ from Reply import (
 )
 
 BUTTON_STYLES = ("primary", "success", "danger")
-EMPTY_EMOJI_TEXT = "\ufe0f"
 _EMOJI_VARIATION_SELECTORS = (0x200D, 0xFE0F, 0x20E3)
 
 LABEL_KEYS = {
@@ -96,9 +95,7 @@ def _strip_standard_emoji(text: str) -> str:
 
 
 def _normalize_label_text(text: str, emoji: str | None) -> str:
-    if emoji and not text.strip(EMPTY_EMOJI_TEXT):
-        return EMPTY_EMOJI_TEXT
-    return text
+    return text.strip() if text else ""
 
 
 def _entry(key: str) -> tuple[str, str | None, str | None]:
@@ -145,7 +142,7 @@ def _extract_custom_emoji(
 
 
 def _visible_text(text: str | None) -> str:
-    raw = (text or "").strip(EMPTY_EMOJI_TEXT).strip()
+    raw = (text or "").strip()
     if not raw:
         return ""
     stripped = _strip_standard_emoji(raw).strip()
@@ -155,11 +152,11 @@ def _visible_text(text: str | None) -> str:
 def _format_label_html(
     text: str, emoji: str | None, fallback: str | None
 ) -> str:
-    visible_text = text.strip(EMPTY_EMOJI_TEXT)
+    visible_text = text.strip()
     escaped_text = html.escape(visible_text)
     if not emoji:
         return escaped_text
-    glyph = html.escape(fallback or EMPTY_EMOJI_TEXT)
+    glyph = html.escape(fallback or "")
     tag = f'<tg-emoji emoji-id="{html.escape(emoji)}">{glyph}</tg-emoji>'
     return f"{tag} {escaped_text}" if escaped_text else tag
 
