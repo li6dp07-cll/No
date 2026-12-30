@@ -148,14 +148,16 @@ def _find_key(query_text: str, query_emoji: str | None = None) -> str | None:
     if not visible_query and not query_emoji:
         return None
     if query_emoji:
+        if empty_query:
+            for key in reversed(list(_LABELS)):
+                cur_text, cur_emoji, _ = _entry(key)
+                if cur_emoji == query_emoji and len(_visible_text(cur_text)) == 1:
+                    return key
+            return None
         for key in LABEL_KEYS:
             cur_text, cur_emoji, _ = _entry(key)
             if cur_emoji == query_emoji and _visible_text(cur_text) == visible_query:
                 return key
-        if empty_query:
-            for key in LABEL_KEYS:
-                if _entry(key)[1] == query_emoji:
-                    return key
         return None
     if visible_query in LABEL_KEYS:
         return visible_query

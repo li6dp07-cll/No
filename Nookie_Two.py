@@ -7,7 +7,7 @@ from MesSA_Two import check_is_admin, download_tg_bytes
 from MesSA_cV import handle_admin_logic, handle_translation_logic, process_url
 from MesSA_dAd import send_bot_msg
 from Nookie import notify_intruder
-from Nookie_dAd import _record_adt_message, _reject_unmerged
+from Nookie_dAd import _record_adt_message, _reject_note_reply, _reject_unmerged
 from Nookie_cV import (
     _open_section,
     send_owner_mode_menu,
@@ -25,6 +25,8 @@ from Reply import (
     MODE_LANG,
     MODE_NOTE,
     MODE_VOICE,
+    NOTE_REPLY_APPLY,
+    NOTE_REPLY_KEYWORD,
 )
 from Scoby import apply_backup_bytes
 from Scoby_Two import handle_callback
@@ -37,7 +39,7 @@ from cAsH_Two import PENDING_MESSAGES, get_mode_key, safe_delete
 from ediT import handle_pending_edit
 from ediT_dAd import set_edit_state
 from sTick import handle_media_request
-from sTick_cV import handle_merge_keyword
+from sTick_cV import handle_merge_keyword, handle_note_reply_keyword
 
 URL_RE = re.compile(r"https?://\S+")
 
@@ -60,6 +62,7 @@ async def handle_message(
     restrict,
     clean,
     merge,
+    note_reply,
     labels,
     admin_media,
     bot_msgs,
@@ -114,6 +117,11 @@ async def handle_message(
     )
     if invalid_merge and await _reject_unmerged(message, merge, user_id):
         return
+    invalid_note_reply = text not in (NOTE_REPLY_KEYWORD, NOTE_REPLY_APPLY) or (
+        text == NOTE_REPLY_APPLY and not message.reply_to_message
+    )
+    if invalid_note_reply and await _reject_note_reply(message, note_reply, user_id):
+        return
     if admin_ids and await handle_label_change(
         message, bot, text, labels, admin_ids[0], send_bot_msg
     ):
@@ -129,6 +137,9 @@ async def handle_message(
         if await handle_merge_keyword(
             message, bot, text, merge, note, file_cache, btn_cycle
         ):
+            return
+    if message.reply_to_message and text in (NOTE_REPLY_KEYWORD, NOTE_REPLY_APPLY):
+        if await handle_note_reply_keyword(message, text, note_reply):
             return
     if message.reply_to_message and text.startswith(EDIT_KEYWORDS):
         reply = message.reply_to_message

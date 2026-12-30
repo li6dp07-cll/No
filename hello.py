@@ -40,7 +40,9 @@ from cAsH_dAd import (
     build_default,
     build_labels,
     build_merge,
+    build_note_reply,
     build_note,
+    init_states,
     load_admin_media,
 )
 
@@ -76,6 +78,7 @@ async def main() -> None:
     bot = Bot(token=BOT_TOKEN)
     dispatcher = Dispatcher(storage=build_storage(REDIS_URL))
     admin_ids = parse_ids(BOT_NOTICE)
+    init_states(REDIS_URL)
     labels = build_labels(REDIS_URL)
     admin_media = build_admin_media(REDIS_URL)
     bot_msgs = build_bot_msgs(REDIS_URL)
@@ -100,6 +103,7 @@ async def main() -> None:
         build_restrict(REDIS_URL),
         build_clean(REDIS_URL),
         build_merge(REDIS_URL),
+        build_note_reply(REDIS_URL),
         labels,
         admin_media,
         bot_msgs,

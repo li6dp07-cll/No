@@ -190,6 +190,29 @@ class MergeStorage(StorageBase):
         await self._del(CACHE_PREFIX + f"merge_attempts:{user_id}")
 
 
+class NoteReplyStorage(StorageBase):
+    async def has(self, user_id: int) -> bool:
+        return await self._get(CACHE_PREFIX + f"note_reply:{user_id}") is not None
+
+    async def attempts(self, user_id: int) -> int:
+        value = await self._get(CACHE_PREFIX + f"note_reply_attempts:{user_id}")
+        return int(value) if value else 0
+
+    async def bump_attempts(self, user_id: int) -> int:
+        count = await self.attempts(user_id) + 1
+        await self._set(CACHE_PREFIX + f"note_reply_attempts:{user_id}", str(count))
+        return count
+
+    async def set(self, user_id: int, file_id: str) -> None:
+        await self._set(CACHE_PREFIX + f"note_reply:{user_id}", file_id)
+        await self._set(CACHE_PREFIX + f"note_reply_attempts:{user_id}", "0")
+
+    async def get(self, user_id: int) -> str | None:
+        return await self._get(CACHE_PREFIX + f"note_reply:{user_id}")
+
+    async def clear(self, user_id: int) -> None:
+        await self._del(CACHE_PREFIX + f"note_reply:{user_id}")
+        await self._del(CACHE_PREFIX + f"note_reply_attempts:{user_id}")
 
 
 
@@ -204,3 +227,60 @@ class MergeStorage(StorageBase):
 
 
 
+
+
+
+
+class AdminMediaStateStorage(StorageBase):
+    def _key(self, chat_id: int, user_id: int) -> str:
+        return CACHE_PREFIX + f"state_admin_media:{chat_id}:{user_id}"
+
+    async def get(self, state_key: tuple[int, int]) -> int | None:
+        value = await self._get(self._key(*state_key))
+        return int(value) if value is not None else None
+
+    async def set(self, state_key: tuple[int, int], attempts: int) -> None:
+        await self._set(self._key(*state_key), str(attempts))
+
+    async def clear(self, state_key: tuple[int, int]) -> None:
+        await self._del(self._key(*state_key))
+
+
+class JsonStateStorage(StorageBase):
+    prefix = ""
+
+    def _key(self, chat_id: int, user_id: int) -> str:
+        return CACHE_PREFIX + f"{self.prefix}:{chat_id}:{user_id}"
+
+    async def get(self, state_key: tuple[int, int]) -> dict | None:
+        return _parse_json_dict(await self._get(self._key(*state_key)))
+
+    async def set(self, state_key: tuple[int, int], state: dict) -> None:
+        value = json.dumps(state, ensure_ascii=False, separators=(',', ':'))
+        await self._set(self._key(*state_key), value)
+
+    async def clear(self, state_key: tuple[int, int]) -> None:
+        await self._del(self._key(*state_key))
+
+
+class MsgStateStorage(JsonStateStorage):
+    prefix = "state_msg"
+
+
+class LabelStateStorage(JsonStateStorage):
+    prefix = "state_label"
+
+
+class EditStateStorage(StorageBase):
+    def _key(self, user_id: int) -> str:
+        return CACHE_PREFIX + f"state_edit:{user_id}"
+
+    async def get(self, user_id: int) -> dict | None:
+        return _parse_json_dict(await self._get(self._key(user_id)))
+
+    async def set(self, user_id: int, state: dict) -> None:
+        value = json.dumps(state, ensure_ascii=False, separators=(',', ':'))
+        await self._set(self._key(user_id), value)
+
+    async def clear(self, user_id: int) -> None:
+        await self._del(self._key(user_id))

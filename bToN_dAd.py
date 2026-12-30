@@ -116,6 +116,7 @@ def get_label_entry(key: str) -> tuple[str, str | None, str | None]:
 
 
 def set_label_cache(key: str, text: str, emoji: str | None, fallback: str | None) -> None:
+    _LABELS.pop(key, None)
     _LABELS[key] = (text, emoji, fallback)
 
 

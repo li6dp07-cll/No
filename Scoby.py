@@ -195,6 +195,6 @@ async def _commit_admin_media(
     kind, file_id, label_type, spoiler = extracted
     await admin_media.set(kind, file_id, spoiler)
     set_admin_media_cache(kind, file_id, spoiler)
-    ADMIN_MEDIA_STATE.pop(state_key, None)
+    await ADMIN_MEDIA_STATE.clear(state_key)
     await send_bot_msg(message, "admin_media_saved", args=(label_type,))
 

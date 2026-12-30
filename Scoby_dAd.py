@@ -87,24 +87,25 @@ async def handle_admin_media_assign(
             extracted = _extract_admin_media_target(reply)
             if not extracted:
                 return False
-            reset_label_state(state_key)
-            MSG_STATE.pop(state_key, None)
+            await reset_label_state(state_key)
+            await MSG_STATE.clear(state_key)
             await _commit_admin_media(message, state_key, admin_media, extracted)
             return True
-        reset_label_state(state_key)
-        MSG_STATE.pop(state_key, None)
-        ADMIN_MEDIA_STATE[state_key] = 0
+        await reset_label_state(state_key)
+        await MSG_STATE.clear(state_key)
+        await ADMIN_MEDIA_STATE.set(state_key, 0)
         await send_bot_msg(message, "admin_media_prompt")
         return True
-    if state_key not in ADMIN_MEDIA_STATE:
+    current_attempts = await ADMIN_MEDIA_STATE.get(state_key)
+    if current_attempts is None:
         return False
     extracted = _extract_admin_media_target(message)
     if not extracted:
-        attempts = ADMIN_MEDIA_STATE[state_key] + 1
+        attempts = current_attempts + 1
         if attempts >= 2:
-            ADMIN_MEDIA_STATE.pop(state_key, None)
+            await ADMIN_MEDIA_STATE.clear(state_key)
         else:
-            ADMIN_MEDIA_STATE[state_key] = attempts
+            await ADMIN_MEDIA_STATE.set(state_key, attempts)
         await send_bot_msg(message, "admin_media_invalid")
         return True
     await _commit_admin_media(message, state_key, admin_media, extracted)
@@ -123,14 +124,14 @@ async def handle_bot_msg_change(
             target_key = _match_reply_to_msg_key(reply)
             if not target_key:
                 return False
-            reset_label_state(state_key)
-            ADMIN_MEDIA_STATE.pop(state_key, None)
-            MSG_STATE[state_key] = {"key": target_key, "attempts": 0}
+            await reset_label_state(state_key)
+            await ADMIN_MEDIA_STATE.clear(state_key)
+            await MSG_STATE.set(state_key, {"key": target_key, "attempts": 0})
             await send_bot_msg(message, "msg_change_prompt")
             return True
-        MSG_STATE.pop(state_key, None)
+        await MSG_STATE.clear(state_key)
         return False
-    state = MSG_STATE.get(state_key)
+    state = await MSG_STATE.get(state_key)
     if not state:
         return False
     target_key = state["key"]
@@ -146,14 +147,15 @@ async def handle_bot_msg_change(
     if not valid:
         attempts = state["attempts"] + 1
         if attempts >= 2:
-            MSG_STATE.pop(state_key, None)
+            await MSG_STATE.clear(state_key)
         else:
             state["attempts"] = attempts
+            await MSG_STATE.set(state_key, state)
         await send_bot_msg(message, "msg_change_invalid")
         return True
     await bot_msgs.set(target_key, payload)
     set_bot_msg_cache(target_key, payload)
-    MSG_STATE.pop(state_key, None)
+    await MSG_STATE.clear(state_key)
     await send_bot_msg(message, "msg_change_saved")
     return True
 
@@ -167,27 +169,34 @@ async def handle_label_change(
     if text == LABEL_CHANGE_KEYWORD:
         if on_start is not None:
             on_start(state_key)
-        LABEL_STATE[state_key] = {"step": "key"}
+        await LABEL_STATE.set(state_key, {"step": "key", "attempts": 0})
         await send_fn(message, "label_prompt_key")
         return True
-    state = LABEL_STATE.get(state_key)
+    state = await LABEL_STATE.get(state_key)
     if not state:
         return False
     if state["step"] == "key":
         extracted = _extract_custom_emoji(message)
         key = _find_key(extracted[0], extracted[1]) if extracted else None
         if key is None:
-            LABEL_STATE.pop(state_key, None)
+            await LABEL_STATE.clear(state_key)
             await send_fn(message, "label_not_found")
             return True
         state["key"] = key
         state["step"] = "value"
+        state["attempts"] = 0
+        await LABEL_STATE.set(state_key, state)
         await send_fn(message, "label_prompt_value")
         return True
     if state["step"] == "value":
         extracted = _extract_custom_emoji(message)
-        if not extracted:
-            LABEL_STATE.pop(state_key, None)
+        if not extracted or not extracted[0]:
+            attempts = state.get("attempts", 0) + 1
+            if attempts >= 2:
+                await LABEL_STATE.clear(state_key)
+            else:
+                state["attempts"] = attempts
+                await LABEL_STATE.set(state_key, state)
             await send_fn(message, "admin_media_invalid")
             return True
         clean_text, emoji, fallback = extracted
@@ -203,7 +212,7 @@ async def handle_label_change(
             escape_args=False,
             html_default=True,
         )
-        LABEL_STATE.pop(state_key, None)
+        await LABEL_STATE.clear(state_key)
         return True
     return False
 

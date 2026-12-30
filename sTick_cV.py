@@ -8,7 +8,14 @@ from aiogram.types import FSInputFile, Message
 from FFMpe import merge_audio_to_note
 from MesSA_Two import download_tg_file, run_ffmpeg_op
 from MesSA_dAd import send_bot_msg
-from Reply import MEDIA_AUDIO, MEDIA_AUDIO_FILE, MERGE_APPLY, MERGE_KEYWORD
+from Reply import (
+    MEDIA_AUDIO,
+    MEDIA_AUDIO_FILE,
+    MERGE_APPLY,
+    MERGE_KEYWORD,
+    NOTE_REPLY_APPLY,
+    NOTE_REPLY_KEYWORD,
+)
 from TrANs import cleanup, user_dir
 from bToN import send_with_safe_markup
 from bToN_Two import build_merge_shortest_markup
@@ -101,5 +108,30 @@ async def handle_merge_keyword(
             await send_bot_msg(message, "merge_fail", args=(audio_type,))
         finally:
             cleanup(user_id, temp_id)
+        return True
+    return False
+
+
+async def handle_note_reply_keyword(
+    message: Message,
+    text: str,
+    note_reply,
+) -> bool:
+    reply = message.reply_to_message
+    user_id = message.from_user.id
+    if text == NOTE_REPLY_KEYWORD:
+        if not reply or not reply.video_note:
+            return False
+        await note_reply.set(user_id, reply.video_note.file_id)
+        await send_bot_msg(message, "note_reply_wait_msg")
+        return True
+    if text == NOTE_REPLY_APPLY:
+        if not reply:
+            return False
+        file_id = await note_reply.get(user_id)
+        if not file_id:
+            return False
+        await note_reply.clear(user_id)
+        await reply.reply_video_note(file_id)
         return True
     return False

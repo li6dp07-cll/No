@@ -2,12 +2,31 @@ import json
 
 from cAsH import VALID_ADMIN_MEDIA_KINDS, VALID_BOT_MSG_KINDS
 from cAsH_Two import CACHE_PREFIX, StorageBase, _build
-from cAsH_cV import AnimationSettings, DefaultSettings, MergeStorage, NoteSettings, _parse_json_dict
+from cAsH_cV import (
+    AdminMediaStateStorage,
+    AnimationSettings,
+    DefaultSettings,
+    EditStateStorage,
+    LabelStateStorage,
+    MergeStorage,
+    MsgStateStorage,
+    NoteReplyStorage,
+    NoteSettings,
+    _parse_json_dict,
+)
 
-EDIT_STATE: dict = {}
-LABEL_STATE: dict[tuple[int, int], dict] = {}
-ADMIN_MEDIA_STATE: dict[tuple[int, int], int] = {}
-MSG_STATE: dict[tuple[int, int], dict] = {}
+EDIT_STATE = EditStateStorage(None)
+LABEL_STATE = LabelStateStorage(None)
+ADMIN_MEDIA_STATE = AdminMediaStateStorage(None)
+MSG_STATE = MsgStateStorage(None)
+
+
+def init_states(url: str | None) -> None:
+    global EDIT_STATE, LABEL_STATE, ADMIN_MEDIA_STATE, MSG_STATE
+    EDIT_STATE = _build(EditStateStorage, url)
+    LABEL_STATE = _build(LabelStateStorage, url)
+    ADMIN_MEDIA_STATE = _build(AdminMediaStateStorage, url)
+    MSG_STATE = _build(MsgStateStorage, url)
 _ADMIN_MEDIA: list = [None, None, False]
 _BOT_MSGS: dict[str, dict] = {}
 _SENT_MSG_KEYS: dict[tuple[int, int], str] = {}
@@ -60,13 +79,13 @@ def export_bot_msgs_payload() -> dict:
     return {key: dict(entry) for key, entry in _BOT_MSGS.items()}
 
 
-def reset_label_state(state_key: tuple[int, int]) -> None:
-    LABEL_STATE.pop(state_key, None)
+async def reset_label_state(state_key: tuple[int, int]) -> None:
+    await LABEL_STATE.clear(state_key)
 
 
-def reset_media_and_msg_state(state_key: tuple[int, int]) -> None:
-    ADMIN_MEDIA_STATE.pop(state_key, None)
-    MSG_STATE.pop(state_key, None)
+async def reset_media_and_msg_state(state_key: tuple[int, int]) -> None:
+    await ADMIN_MEDIA_STATE.clear(state_key)
+    await MSG_STATE.clear(state_key)
 
 
 class LabelStorage(StorageBase):
@@ -212,6 +231,10 @@ def build_default(url: str | None) -> DefaultSettings:
 
 def build_merge(url: str | None) -> MergeStorage:
     return _build(MergeStorage, url)
+
+
+def build_note_reply(url: str | None) -> NoteReplyStorage:
+    return _build(NoteReplyStorage, url)
 
 
 def build_adt(url: str | None) -> AdtStorage:

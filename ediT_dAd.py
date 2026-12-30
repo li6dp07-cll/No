@@ -19,6 +19,7 @@ from Reply import (
 )
 from bToN import send_with_safe_markup
 from cAsH_dAd import EDIT_STATE
+from ediT_cV import _extract_media
 
 _MEDIA_NAMES = {
     "voice": MEDIA_AUDIO,
@@ -70,11 +71,28 @@ _EDIT_MEDIA_BUILDERS = {
 
 
 async def set_edit_state(message: Message, bot: Bot) -> None:
+    media = _extract_media(message.reply_to_message)
+    if not media:
+        return
+    media_type, file_id, src_ext = media
+    audio = message.reply_to_message.audio
     reply_message = await send_bot_msg(message, "edit_separator_msg")
-    EDIT_STATE[message.from_user.id] = {
-        "msg": message.reply_to_message,
-        "prompt": reply_message,
-    }
+    await EDIT_STATE.set(
+        message.from_user.id,
+        {
+            "chat_id": reply_message.chat.id,
+            "prompt_id": reply_message.message_id,
+            "media_msg_id": message.reply_to_message.message_id,
+            "media_type": media_type,
+            "file_id": file_id,
+            "src_ext": src_ext,
+            "file_name": audio.file_name if audio else None,
+            "title": audio.title if audio else None,
+            "performer": audio.performer if audio else None,
+            "thumb_id": audio.thumbnail.file_id if (audio and audio.thumbnail) else None,
+            "attempts": 0,
+        },
+    )
 
 
 def _reply_cached(message: Message, media_type: str, file_id: str, markup=None):

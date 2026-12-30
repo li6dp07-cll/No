@@ -216,3 +216,14 @@ async def _reject_unmerged(message, merge, user_id: int) -> bool:
         await merge.clear(user_id)
     return True
 
+
+async def _reject_note_reply(message, note_reply, user_id: int) -> bool:
+    if not await note_reply.has(user_id):
+        return False
+    count = await note_reply.bump_attempts(user_id)
+    if count == 1:
+        await send_bot_msg(message, "note_reply_wait_msg")
+    else:
+        await note_reply.clear(user_id)
+    return True
+
