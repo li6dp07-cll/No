@@ -9,7 +9,7 @@ _DEFAULT_ROWS = {
         ["enable"],
         ["portrait", "landscape"],
         ["dimensions"],
-        ["double_rotate", "flip"],
+        ["double_rotate", "flip", "reencode"],
     ],
     "note": [
         ["enable"],
@@ -68,6 +68,13 @@ def _feature_button(kind, btn_id, settings, owner_id, mode_key, is_active):
             "flip",
             f"{kind}_set:flip|{owner_id}|{mode_key}",
             style(settings["flip_left"]),
+        )
+    if btn_id == "reencode":
+        return button(
+            label("reencode"),
+            "reencode",
+            f"{kind}_set:reencode|{owner_id}|{mode_key}",
+            style(settings.get("reencode", True)),
         )
     if btn_id in ("crop_top", "crop_bottom"):
         crop_pos = settings.get("crop_pos", "center")

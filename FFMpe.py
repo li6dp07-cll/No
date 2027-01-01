@@ -36,13 +36,6 @@ async def _trim_with_opts(
     return await _run_ffmpeg(*args)
 
 
-async def _trim_reencode(
-    in_path: str, out_path: str, start: str, end: str | None = None
-) -> bool:
-    return await _trim_with_opts(
-        in_path, out_path, start, end, "-c:v", "libx264"
-    )
-
 
 async def _trim_voice_reencode(
     in_path: str, out_path: str, start: str, end: str | None = None
@@ -136,7 +129,7 @@ async def to_note_trim(
     )
     if settings.get("mute_audio"):
         args.append("-an")
-    args.extend(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out_path])
+    args.extend(["-c:v", "libx264", out_path])
     return await _run_ffmpeg(*args)
 
 
@@ -150,8 +143,11 @@ async def to_animation(
     in_path: str, out_path: str, settings: dict | None = None
 ) -> bool:
     settings = settings or {}
+    if not settings.get("reencode", True):
+        return await _run_ffmpeg(
+            "-y", "-i", in_path, "-an", "-c", "copy", out_path
+        )
     filters = _optional_filters(settings, is_animation=True)
-    filters.append("scale=trunc(iw/2)*2:trunc(ih/2)*2")
     args = [
         "-y",
         "-i",
@@ -159,14 +155,10 @@ async def to_animation(
         "-an",
         "-c:v",
         "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        "-vf",
-        ",".join(filters),
-        out_path,
     ]
+    if filters:
+        args.extend(["-vf", ",".join(filters)])
+    args.append(out_path)
     return await _run_ffmpeg(*args)
 
 
@@ -184,7 +176,7 @@ async def merge_audio_to_note(
         [
             "-map", "0:v:0",
             "-map", "1:a:0",
-            "-c:v", "libx264",
+            "-c:v", "copy",
         ]
     )
     if shortest:

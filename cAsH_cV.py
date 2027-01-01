@@ -25,6 +25,7 @@ def _default_flags() -> dict:
         "crop_pos": "center",
         "crop_alt": False,
         "mute_audio": False,
+        "reencode": True,
     }
 
 

@@ -90,6 +90,8 @@ async def _handle_feature_menu(
         settings["double_rotate"] = not settings.get("double_rotate", False)
     elif field == "flip":
         settings["flip_left"] = not settings["flip_left"]
+    elif field == "reencode":
+        settings["reencode"] = not settings.get("reencode", True)
     await store.set(mode_key, settings)
     active = await modes.get(mode_key) == prefix
     await callback.message.edit_reply_markup(

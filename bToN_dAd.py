@@ -30,6 +30,7 @@ from Reply import (
     NOTE_CROP_ALT,
     NOTE_MUTE_ALT,
     PORTRAIT,
+    REENCODE,
     RESTRICT_TOGGLE,
 )
 
@@ -48,6 +49,7 @@ LABEL_KEYS = {
     "portrait": PORTRAIT,
     "double_rotate": DOUBLE_ROTATE,
     "flip": FLIP,
+    "reencode": REENCODE,
     "dimensions": DIMENSIONS,
     "dim_9_16": DIM_9_16,
     "dim_16_9": DIM_16_9,

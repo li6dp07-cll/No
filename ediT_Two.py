@@ -2,7 +2,7 @@ import os
 
 from aiogram.types import FSInputFile, InputMediaAudio, Message
 
-from FFMpe import _trim, _trim_reencode, _trim_voice_reencode
+from FFMpe import _trim, _trim_voice_reencode
 from MesSA_Two import download_tg_file, run_ffmpeg_op
 from MesSA_Two import edit_bot_msg
 from bToN import send_with_safe_markup
@@ -60,8 +60,6 @@ async def _run_edit_and_send(
     out_path = os.path.join(workdir, f"{base}{forced}")
     if media_type == "voice":
         trim_func = _trim_voice_reencode
-    elif media_type in ("note", "animation"):
-        trim_func = _trim_reencode
     else:
         trim_func = _trim
     success = await run_ffmpeg_op(
